@@ -1,0 +1,942 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="obsidian">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0a0b0e" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>ATELIER · 研习室</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%2311131a'/%3E%3Ccircle cx='32' cy='32' r='20' fill='none' stroke='%23dec194' stroke-width='2.5' opacity='0.6'/%3E%3Ccircle cx='32' cy='32' r='10' fill='none' stroke='%23f2dab0' stroke-width='2.8'/%3E%3Ccircle cx='32' cy='32' r='3.5' fill='%23f2dab0'/%3E%3Cline x1='32' y1='12' x2='32' y2='19' stroke='%23f2dab0' stroke-width='2.8' stroke-linecap='round'/%3E%3C/svg%3E" />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@200;300;400;500&family=Noto+Serif+SC:wght@300;400;500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body class="autohide-docks">
+  <!-- Dynamic Scenic Landscape & Living Weather Atmosphere (Primary Visual Stage) -->
+  <div class="scenic-backdrop" id="scenicBackdrop" aria-hidden="true">
+    <div class="scenic-img" id="scenicImgA"></div>
+    <div class="scenic-img" id="scenicImgB"></div>
+    <video class="scenic-video" id="scenicVideo" autoplay loop muted playsinline></video>
+    <canvas class="weather-canvas" id="weatherCanvas"></canvas>
+    <div class="scenic-scrim"></div>
+  </div>
+
+  <!-- Subtle Ambient Light Fallback (for Pure Minimal mode) -->
+  <div class="ambient-canvas" aria-hidden="true">
+    <div class="ambient-orb orb-1"></div>
+    <div class="ambient-orb orb-2"></div>
+    <div class="grain-layer"></div>
+  </div>
+
+  <!-- Touch Tap-Outside Scrim to Dismiss Open Side Drawers on Android Tablets -->
+  <div class="dock-touch-scrim" id="dockTouchScrim" aria-hidden="true"></div>
+
+  <!-- Native Frameless Window Drag Strip, Edge Resize Grips & Top-Right Floating Controls -->
+  <div class="win-drag-strip" id="winDragStrip" title="按住拖动窗口，双击最大化 / 还原"></div>
+  <div class="win-resize-grip g-n" data-resize="n"></div>
+  <div class="win-resize-grip g-s" data-resize="s"></div>
+  <div class="win-resize-grip g-w" data-resize="w"></div>
+  <div class="win-resize-grip g-e" data-resize="e"></div>
+  <div class="win-resize-grip g-nw" data-resize="nw"></div>
+  <div class="win-resize-grip g-ne" data-resize="ne"></div>
+  <div class="win-resize-grip g-sw" data-resize="sw"></div>
+  <div class="win-resize-grip g-se" data-resize="se"></div>
+
+  <div class="win-controls-float" id="winControlsFloat" aria-label="窗口控制">
+    <button class="wc-btn" id="winPinBtn" title="窗口置顶 / 取消置顶">
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 17v5" /><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1z" />
+      </svg>
+    </button>
+    <button class="wc-btn" id="winMinBtn" title="最小化">
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <line x1="5" y1="12" x2="19" y2="12" />
+      </svg>
+    </button>
+    <button class="wc-btn" id="winMaxBtn" title="最大化 / 还原">
+      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="4" y="4" width="16" height="16" rx="2.5" />
+      </svg>
+    </button>
+    <button class="wc-btn wc-close" id="winCloseBtn" title="关闭窗口">
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <line x1="6" y1="6" x2="18" y2="18" /><line x1="18" y1="6" x2="6" y2="18" />
+      </svg>
+    </button>
+  </div>
+
+  <!-- ======================================================================
+       TOP PERIMETER DOCK (Hover top edge to reveal when Auto-Hide is ON)
+       ====================================================================== -->
+  <div class="dock-zone dock-zone-top" id="topDockZone">
+    <div class="edge-handle edge-handle-top" id="topEdgeHandle" title="鼠标划过展开顶部工具条">
+      <span class="handle-dot" id="sessionPulseDot"></span>
+      <span class="handle-brand">ATELIER</span>
+      <span class="handle-sep">·</span>
+      <span id="handleClockMini">14:18</span>
+      <span class="handle-sep">·</span>
+      <span id="handleSceneMini">富士暮雪</span>
+    </div>
+
+    <header class="topbar" id="topDockPanel">
+      <div class="brand-cluster">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+            <circle cx="12" cy="12" r="9.5" stroke="currentColor" stroke-width="1.3" opacity="0.6" />
+            <circle cx="12" cy="12" r="4.5" stroke="currentColor" stroke-width="1.3" />
+            <circle cx="12" cy="12" r="1.4" fill="currentColor" />
+          </svg>
+        </div>
+        <div class="brand-text">
+          <span class="brand-title">ATELIER</span>
+          <span class="brand-divider">·</span>
+          <span class="brand-cn">研习室</span>
+        </div>
+        <div class="live-status" id="liveGreeting">
+          <span id="clockText">14:18</span>
+          <span class="sep">/</span>
+          <span id="greetingText">午后研习</span>
+        </div>
+      </div>
+
+      <div class="topbar-controls">
+        <!-- Master Hover-Reveal Auto-Hide Switch -->
+        <button class="icon-btn autohide-toggle-btn active" id="autoHideToggleBtn" title="切换操控栏模式：划过弹出 / 常驻展开 (快捷键 H)">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+            <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z" />
+            <circle cx="12" cy="12" r="2.6" />
+          </svg>
+          <span id="autoHideLabel">划过弹出 · 开</span>
+        </button>
+
+        <!-- Dynamic Scenic Switcher -->
+        <div class="scenic-trigger-group">
+          <button class="icon-btn scenic-btn" id="scenicDrawerBtn" title="打开动态风景画廊与通透度调节">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="4" width="18" height="16" rx="2.5" />
+              <circle cx="8.5" cy="9.5" r="1.5" />
+              <path d="M21 15l-5-5L5 20" />
+            </svg>
+            <span id="currentSceneLabel">富士暮雪</span>
+          </button>
+          <button class="icon-btn scenic-next-btn" id="nextSceneQuickBtn" title="切换下一张动态风景 (快捷键 B)">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="9 18 15 12 9 6" />
+            </svg>
+          </button>
+        </div>
+
+        <!-- Compact 4-Theme Swatch Dots -->
+        <div class="theme-switcher" role="group" aria-label="切换配色质感">
+          <button class="theme-pill active" data-theme-btn="obsidian" title="暗夜曜石 (1)">
+            <span class="swatch swatch-obsidian"></span>
+          </button>
+          <button class="theme-pill" data-theme-btn="cedar" title="京都雪松 (2)">
+            <span class="swatch swatch-cedar"></span>
+          </button>
+          <button class="theme-pill" data-theme-btn="alabaster" title="晨光宣纸 (3)">
+            <span class="swatch swatch-alabaster"></span>
+          </button>
+          <button class="theme-pill" data-theme-btn="indigo" title="静谧靛蓝 (4)">
+            <span class="swatch swatch-indigo"></span>
+          </button>
+        </div>
+
+        <div class="topbar-actions">
+          <button class="icon-btn" id="openLyricsBtn" title="全屏滚动歌词与同步校准 (L)">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 18V5l12-2v13" /><circle cx="6" cy="18" r="2.5" /><circle cx="18" cy="16" r="2.5" />
+            </svg>
+            <span class="btn-caption">歌词</span>
+          </button>
+          <button class="icon-btn" id="breathModalBtn" title="四拍箱式呼吸调息">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+              <circle cx="12" cy="12" r="8" opacity="0.45" /><circle cx="12" cy="12" r="3.8" />
+            </svg>
+            <span class="btn-caption">调息</span>
+          </button>
+          <button class="icon-btn" id="zenToggleBtn" title="纯净全屏沉浸 (F)">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3" />
+            </svg>
+            <span class="btn-caption" id="zenBtnLabel">纯净</span>
+          </button>
+          <button class="icon-btn" id="wakeLockBtn" title="保持屏幕常亮（学习不息屏）">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+            </svg>
+            <span class="btn-caption" id="wakeLockLabel">常亮</span>
+          </button>
+          <button class="icon-btn" id="fullscreenBtn" title="全屏显示">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="15 3 21 3 21 9" /><polyline points="9 21 3 21 3 15" />
+              <line x1="21" y1="3" x2="14" y2="10" /><line x1="3" y1="21" x2="10" y2="14" />
+            </svg>
+          </button>
+          <button class="icon-btn update-trigger-btn" id="updateModalBtn" title="软件更新中心（支持在线源与本地更新包升级）">
+            <span class="update-badge-dot" id="updateBadgeDot" hidden></span>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="7 10 12 15 17 10" />
+              <line x1="12" y1="15" x2="12" y2="3" />
+            </svg>
+            <span class="btn-caption" id="topVersionLabel">v2.4.0</span>
+          </button>
+          <button class="icon-btn" id="shortcutHelpBtn" title="快捷键说明 (?)">?</button>
+        </div>
+      </div>
+    </header>
+  </div>
+
+  <!-- Dynamic Scenic Landscape Gallery Popover -->
+  <aside class="scenic-popover" id="scenicPopover" hidden aria-label="动态风景壁纸画廊">
+    <div class="scenic-pop-head">
+      <div>
+        <span class="kicker">LIVING SCENERY</span>
+        <h3>动态风景画廊</h3>
+      </div>
+      <div class="scenic-pop-head-actions">
+        <button class="subtle-pill-btn" id="toggleAutoRotateBtn" title="每 10 分钟自动柔光轮换风景">自动轮播 · 关</button>
+        <button class="subtle-pill-btn active" id="toggleMotionBtn">动态特效 · 开</button>
+        <button class="icon-btn" id="closeScenicPopover" aria-label="关闭画廊">✕</button>
+      </div>
+    </div>
+
+    <div class="scenic-gallery-grid" id="scenicGalleryGrid"></div>
+
+    <div class="scenic-pop-foot">
+      <div class="scenic-clarity-box">
+        <span class="clarity-label">风景通透度</span>
+        <input type="range" id="scenicClaritySlider" class="luxury-slider" min="15" max="95" value="78" aria-label="风景通透度" />
+        <span class="clarity-val" id="scenicClarityVal">78%</span>
+      </div>
+      <label class="import-btn scenic-upload-btn" for="customScenicInput" title="导入本地风景图片或 MP4/WebM 动态视频壁纸">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+          <polyline points="17 8 12 3 7 8" />
+          <line x1="12" y1="3" x2="12" y2="15" />
+        </svg>
+        <span>自定义图 / 视频</span>
+      </label>
+      <input type="file" id="customScenicInput" accept="image/*,video/mp4,video/webm" hidden />
+    </div>
+  </aside>
+
+  <!-- ======================================================================
+       CENTER HERO STAGE (Primary Focus: Dynamic Landscape + Task Name + Task Time + Live Lyrics)
+       ====================================================================== -->
+  <main class="hero-stage" id="heroStage">
+    <!-- 1. Floating Task Name Pill -->
+    <div class="hero-task-wrap">
+      <div class="hero-task-pill" id="focusTargetBar">
+        <span class="hero-task-dot"></span>
+        <span class="hero-task-label" id="dialEyebrow">DEEP WORK</span>
+        <span class="hero-task-sep">·</span>
+        <span class="hero-task-title" id="activeTaskDisplay" title="点击打开左侧任务清单">精读专业论文核心章节并整理批注</span>
+        <button class="hero-task-done" id="completeActiveTaskBtn" title="标记当前任务已完成" hidden>✓ 完成</button>
+      </div>
+    </div>
+
+    <!-- 2. Ethereal Floating Task Time & Hairline Progress -->
+    <section class="hero-time-stage" aria-label="任务专注时间">
+      <div class="hero-chrono-wrap" id="dialWrapper">
+        <!-- Ultra-fine ambient ring glow behind numerals -->
+        <svg class="hero-ring-svg" viewBox="0 0 320 320" aria-hidden="true">
+          <defs>
+            <linearGradient id="accentArcGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="var(--accent-bright)" />
+              <stop offset="100%" stop-color="var(--accent-deep)" />
+            </linearGradient>
+            <filter id="softGlow" x="-20%" y="-20%" width="140%" height="140%">
+              <feGaussianBlur stdDeviation="2.6" result="blur" />
+              <feMerge>
+                <feMergeNode in="blur" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+          </defs>
+          <g id="chronoTicks"></g>
+          <circle cx="160" cy="160" r="126" fill="none" stroke="rgba(255,255,255,0.10)" stroke-width="1.5" />
+          <circle
+            id="chronoProgress"
+            cx="160"
+            cy="160"
+            r="126"
+            fill="none"
+            stroke="url(#accentArcGrad)"
+            stroke-width="2.4"
+            stroke-linecap="round"
+            stroke-dasharray="791.68"
+            stroke-dashoffset="791.68"
+            transform="rotate(-90 160 160)"
+            filter="url(#softGlow)"
+          />
+          <g id="chronoPointer" transform="rotate(0 160 160)">
+            <circle cx="160" cy="34" r="3.6" fill="var(--accent-bright)" filter="url(#softGlow)" />
+          </g>
+        </svg>
+
+        <div class="hero-time-inner">
+          <div class="hero-time-digits" id="timerDisplay" title="点击左侧抽屉可调整时长">25:00</div>
+          <div class="hero-time-sub" id="dialSubtext">专注当下，屏蔽干扰</div>
+          <!-- Whisper-light inline controls -->
+          <div class="hero-time-actions">
+            <button class="hero-ghost-btn" id="resetTimerBtn" title="重置计时 (R)">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><polyline points="3 3 3 8 8 8" />
+              </svg>
+            </button>
+            <button class="hero-play-pill" id="startPauseBtn" title="开始 / 暂停 (空格)">
+              <span class="btn-icon" id="startPauseIcon">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+                  <polygon points="7 4 20 12 7 20 7 4" />
+                </svg>
+              </span>
+              <span id="startPauseLabel">开始专注</span>
+            </button>
+            <button class="hero-ghost-btn" id="completeSessionBtn" title="完成本轮并记录时长">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="20 6 9 17 4 12" />
+              </svg>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Centerpiece Live Synced Lyrics Stage (Draggable, Resizable, Alignable) -->
+    <section class="hero-lyrics-stage" id="lyricRibbon" aria-label="窗口实时歌词（支持拖动位置与调整大小）">
+      <!-- Hover-only micro layout bar -->
+      <div class="lyric-layout-bar" id="lyricLayoutBar">
+        <span class="lyric-drag-grip" id="lyricDragGrip" title="按住拖动歌词到窗口任意位置">⋮⋮ 拖动</span>
+        <span class="lb-sep"></span>
+        <button class="lb-btn" id="lyricSizeDownBtn" title="缩小歌词字号">A-</button>
+        <span class="lb-readout" id="lyricScaleReadout">100%</span>
+        <button class="lb-btn" id="lyricSizeUpBtn" title="放大歌词字号">A+</button>
+        <span class="lb-sep"></span>
+        <button class="lb-btn" id="lyricAlignBtn" title="切换对齐方式（居中 / 左对齐 / 右对齐）">居中</button>
+        <button class="lb-btn" id="lyricOrientBtn" title="切换横排 / 竖排古典诗意歌词">横排</button>
+        <span class="lb-sep"></span>
+        <button class="lb-btn" id="lyricNudgeBackBtn" title="歌词慢 1 秒">-1s</button>
+        <button class="lb-btn" id="lyricNudgeFwdBtn" title="歌词快 1 秒">+1s</button>
+        <button class="lb-btn" id="lyricLockBtn" title="锁定 / 解锁歌词位置">解锁</button>
+        <button class="lb-btn" id="lyricResetLayoutBtn" title="恢复默认位置与大小">复位</button>
+        <span class="lb-sep"></span>
+        <button class="lb-btn lb-expand-btn" id="lyricExpandBtn" title="展开大屏滚动歌词（点击任意句立即同步）">校准</button>
+      </div>
+
+      <div class="hero-lyrics-columns">
+        <div class="hero-lyric-prev" id="stageLyricPrev"></div>
+        <div class="hero-lyric-main" id="lyricRibbonMain">♪ 静心研习 · 声景伴读</div>
+        <div class="hero-lyric-next" id="lyricRibbonNext">鼠标划向右侧接入酷狗 / QQ音乐 / 网易云 PC 或本地音乐，歌词实时滚动</div>
+      </div>
+      <div class="hero-lyric-meta" id="stageLyricMeta">
+        <span class="lyric-meta-dot"></span>
+        <span id="stageTrackCaption">Midnight Rhodes · 午夜电钢</span>
+        <span class="lyric-meta-hint">可拖动 · 可竖排 · 双击大屏</span>
+      </div>
+
+      <!-- Subtle bottom-right resize grip (visible on hover) -->
+      <div class="lyric-resize-handle" id="lyricResizeHandle" title="拖动调整歌词宽度与字号"></div>
+    </section>
+  </main>
+
+  <!-- ======================================================================
+       LEFT PERIMETER DOCK (Compact & Ultra-Transparent: Timer Settings, Tasks, Notes, Telemetry)
+       ====================================================================== -->
+  <aside class="dock-zone dock-zone-left" id="leftDockZone" aria-label="任务与计时侧栏">
+    <div class="edge-handle edge-handle-left" id="leftEdgeHandle" title="鼠标划过展开任务与计时面板">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+        <circle cx="12" cy="12" r="9" /><polyline points="12 7 12 12 15 14" />
+      </svg>
+      <span class="v-label">任务 · 计时</span>
+    </div>
+
+    <div class="dock-drawer dock-drawer-left" id="leftDockPanel">
+      <div class="drawer-head">
+        <div class="drawer-title-group">
+          <span class="kicker">FOCUS &amp; TASKS</span>
+          <h2>任务与计时</h2>
+        </div>
+        <button class="pin-btn" id="pinLeftDockBtn" title="固定 / 自动收起左侧栏">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 17v5" /><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1z" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Compact Timer Modes & Presets -->
+      <div class="drawer-section">
+        <div class="mode-tabs compact-modes" role="tablist" aria-label="计时模式">
+          <button class="mode-tab active" data-mode="focus" role="tab" aria-selected="true">专注</button>
+          <button class="mode-tab" data-mode="shortBreak" role="tab" aria-selected="false">短休</button>
+          <button class="mode-tab" data-mode="longBreak" role="tab" aria-selected="false">长休</button>
+          <button class="mode-tab" data-mode="stopwatch" role="tab" aria-selected="false">心流</button>
+        </div>
+
+        <div class="duration-presets" id="durationPresets">
+          <button type="button" class="preset-chip active" data-minutes="25">25m</button>
+          <button type="button" class="preset-chip" data-minutes="45">45m</button>
+          <button type="button" class="preset-chip" data-minutes="60">60m</button>
+          <button type="button" class="preset-chip" data-minutes="90">90m</button>
+          <div class="custom-min-wrap" title="自定义分钟数">
+            <input type="number" id="customMinutesInput" min="1" max="180" value="25" aria-label="自定义分钟" />
+            <span>分</span>
+          </div>
+        </div>
+
+        <div class="chime-row">
+          <span class="mini-label">结束提示</span>
+          <button class="subtle-pill-btn" id="chimeTestBtn" title="试听 / 开关藏式颂钵提示音">
+            <span id="chimeToggleLabel">颂钵提示 · 开</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Compact Tasks & Notes Tabs -->
+      <div class="drawer-section drawer-grow">
+        <div class="panel-header-row compact-head">
+          <div class="companion-tabs" role="tablist">
+            <button class="comp-tab active" data-comp-tab="tasks" role="tab">
+              专注清单 <span class="count-pill" id="taskCountBadge">0</span>
+            </button>
+            <button class="comp-tab" data-comp-tab="notes" role="tab">研习便签</button>
+          </div>
+          <div class="comp-actions" id="taskHeadActions">
+            <button class="text-action-btn" id="clearDoneTasksBtn">清理</button>
+          </div>
+          <div class="comp-actions" id="notesHeadActions" hidden>
+            <button class="text-action-btn" id="insertTimestampBtn">+时间</button>
+            <button class="text-action-btn" id="exportNotesBtn">导出</button>
+          </div>
+        </div>
+
+        <div class="comp-pane active" id="comp-tasks">
+          <form class="task-form" id="taskForm">
+            <input type="text" id="taskInput" placeholder="输入学习任务，回车添加…" autocomplete="off" />
+            <select id="taskEstSelect" title="预估专注轮次" aria-label="预估轮次">
+              <option value="1">1轮</option>
+              <option value="2" selected>2轮</option>
+              <option value="3">3轮</option>
+              <option value="4">4轮</option>
+            </select>
+            <button type="submit" class="inline-add-btn">添加</button>
+          </form>
+          <ul class="task-list" id="taskList"></ul>
+        </div>
+
+        <div class="comp-pane" id="comp-notes">
+          <textarea
+            id="studyNotesArea"
+            class="notes-textarea"
+            placeholder="随手记下公式推导、读书摘录或闪念灵感…&#10;内容会自动保存，可随时导出 Markdown。"
+          ></textarea>
+          <div class="notes-footer">
+            <span id="notesCharCount">0 字</span>
+            <span id="notesSavedStatus">已自动保存</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Compact Telemetry Footer -->
+      <div class="telemetry-strip compact-telemetry">
+        <div class="stat-item">
+          <span class="stat-label">今日</span>
+          <div class="stat-value"><span id="statTodayMinutes">0</span><small>m</small></div>
+        </div>
+        <div class="stat-item">
+          <span class="stat-label">轮次</span>
+          <div class="stat-value"><span id="statSessions">0</span><small>轮</small></div>
+        </div>
+        <div class="stat-item">
+          <span class="stat-label">连续</span>
+          <div class="stat-value"><span id="statStreak">1</span><small>天</small></div>
+        </div>
+        <div class="stat-sparkline-box" title="近 7 日专注时长">
+          <span class="stat-label">七日</span>
+          <div class="sparkline-bars" id="weekSparkline"></div>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ======================================================================
+       RIGHT PERIMETER DOCK (Compact & Ultra-Transparent: KuGou PC, Audio Deck, Platforms, Ambient)
+       ====================================================================== -->
+  <aside class="dock-zone dock-zone-right" id="rightDockZone" aria-label="音乐与酷狗控制台">
+    <div class="edge-handle edge-handle-right" id="rightEdgeHandle" title="鼠标划过展开桌面音乐端（酷狗/QQ/网易云）、音频台与白噪音">
+      <span class="kg-dot" id="kgHandleDot"></span>
+      <span class="v-label">音乐 · 桌面</span>
+      <div class="mini-eq" id="rightHandleEq" aria-hidden="true"><span></span><span></span><span></span></div>
+    </div>
+
+    <div class="dock-drawer dock-drawer-right" id="rightDockPanel">
+      <div class="drawer-head">
+        <div class="drawer-title-group">
+          <span class="kicker">ACOUSTIC STUDIO</span>
+          <h2>音乐与声景台</h2>
+        </div>
+        <button class="pin-btn" id="pinRightDockBtn" title="固定 / 自动收起右侧栏">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 17v5" /><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1z" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Compact Live Spectrum Canvas -->
+      <div class="visualizer-stage">
+        <canvas id="audioVisualizer" width="420" height="64"></canvas>
+        <div class="visualizer-overlay">
+          <div class="now-playing-meta">
+            <div class="vinyl-disc" id="vinylDisc" aria-hidden="true">
+              <div class="vinyl-grooves"></div>
+              <div class="vinyl-center"></div>
+            </div>
+            <div class="track-info">
+              <div class="track-title" id="nowPlayingTitle">Midnight Rhodes · 午夜电钢</div>
+              <div class="track-sub" id="nowPlayingSub">内置高保真合成器 · 离线可用</div>
+            </div>
+          </div>
+          <div class="master-audio-badge" id="audioEngineState">STANDBY</div>
+        </div>
+      </div>
+
+      <!-- 4 Compact Music Console Tabs -->
+      <div class="music-tabs compact-music-tabs" role="tablist">
+        <button class="music-tab active" data-music-tab="kugou" role="tab">
+          <span class="kg-dot" id="kgTabDot"></span>桌面端
+        </button>
+        <button class="music-tab" data-music-tab="deck" role="tab">音频台</button>
+        <button class="music-tab" data-music-tab="platforms" role="tab">网页端</button>
+        <button class="music-tab" data-music-tab="ambient" role="tab">白噪音</button>
+      </div>
+
+      <!-- TAB 0: 3-Client PC Desktop Music Bridge (or Android Native Media Bridge) -->
+      <div class="music-pane active" id="pane-kugou">
+        <!-- Android Tablet Native Media Permission Bar (hidden on Windows) -->
+        <div class="android-media-bar" id="androidMediaBar" hidden>
+          <div class="amb-text">
+            <strong id="androidMediaTitle">安卓本机音乐联动</strong>
+            <span id="androidMediaSub">开启通知读取权限后，可自动识别酷狗 / QQ / 网易云正在播放的歌名、进度与歌词</span>
+          </div>
+          <button class="accent-btn kg-sm-btn" id="androidGrantNotifBtn">授权读歌名</button>
+        </div>
+
+        <!-- 3 PC Music Client Entry Cards -->
+        <div class="pc-clients-grid" id="pcClientsGrid">
+          <button class="pc-client-card active" data-pc-client="kugou" title="切换 / 启动酷狗音乐 PC 端">
+            <div class="pc-c-top">
+              <span class="pc-c-dot" id="dot-kugou"></span>
+              <span class="pc-c-name">酷狗 PC</span>
+            </div>
+            <span class="pc-c-state" id="state-kugou">检测中…</span>
+          </button>
+
+          <button class="pc-client-card" data-pc-client="qqmusic" title="切换 / 启动 QQ 音乐 PC 端">
+            <div class="pc-c-top">
+              <span class="pc-c-dot" id="dot-qqmusic"></span>
+              <span class="pc-c-name">QQ音乐</span>
+            </div>
+            <span class="pc-c-state" id="state-qqmusic">检测中…</span>
+          </button>
+
+          <button class="pc-client-card" data-pc-client="netease" title="切换 / 启动网易云音乐 PC 端">
+            <div class="pc-c-top">
+              <span class="pc-c-dot" id="dot-netease"></span>
+              <span class="pc-c-name">网易云</span>
+            </div>
+            <span class="pc-c-state" id="state-netease">检测中…</span>
+          </button>
+        </div>
+
+        <div class="kg-top-bar">
+          <span class="kg-status-pill" id="kgStatusPill">探测桌面音乐端…</span>
+          <div class="kg-top-btns">
+            <button class="accent-btn kg-sm-btn" id="kgLaunchBtn">启动酷狗</button>
+            <button class="ghost-btn kg-sm-btn" id="pcBrowseExeBtn" title="手动指定当前所选音乐软件的 .exe 安装路径">绑路径</button>
+            <button class="ghost-btn kg-sm-btn" id="kgOpenLyricsBtn">大屏词</button>
+          </div>
+        </div>
+
+        <div class="kg-now-card">
+          <div class="kg-now-info">
+            <div class="kg-track-title" id="kgTrackTitle">选择上方任一 PC 音乐端启动或直接播放</div>
+            <div class="kg-track-artist" id="kgTrackArtist">支持酷狗 / QQ音乐 / 网易云实时同步歌名与歌词</div>
+            <div class="kg-progress-row">
+              <span class="time-code" id="kgTimeCur">00:00</span>
+              <div class="kg-progress-track interactive-track" id="kgProgressTrack" title="点击或拖动进度条，随时瞬间对齐歌词进度">
+                <div class="kg-progress-fill" id="kgProgressFill"></div>
+              </div>
+              <span class="time-code" id="kgTimeDur">--:--</span>
+            </div>
+          </div>
+          <div class="kg-remote-controls">
+            <button class="mini-icon-btn" id="kgPrevBtn" title="上一曲">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor">
+                <polygon points="19 20 9 12 19 4 19 20" /><rect x="5" y="4" width="2" height="16" rx="1" />
+              </svg>
+            </button>
+            <button class="deck-play-btn kg-play-btn" id="kgPlayPauseBtn" title="播放 / 暂停">
+              <svg id="kgPlayPauseIcon" width="13" height="13" viewBox="0 0 24 24" fill="currentColor">
+                <polygon points="7 4 20 12 7 20 7 4" />
+              </svg>
+            </button>
+            <button class="mini-icon-btn" id="kgNextBtn" title="下一曲">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor">
+                <polygon points="5 4 15 12 5 20 5 4" /><rect x="17" y="4" width="2" height="16" rx="1" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="kg-search-row">
+          <input type="text" id="kgLyricSearchInput" placeholder="搜歌名匹配酷狗 / 网易云云端歌词…" />
+          <button class="inline-add-btn" id="kgLyricSearchBtn">搜词</button>
+          <label class="ghost-btn kg-lrc-btn" for="localLrcInput" title="导入本地 .lrc 或 .krc 歌词">导入</label>
+          <input type="file" id="localLrcInput" accept=".lrc,.krc,.txt" hidden />
+        </div>
+
+        <div class="kg-recent-wrap">
+          <div class="kg-recent-label">本地缓存歌词（点击即时显示）</div>
+          <div class="kg-recent-list" id="kgRecentList"></div>
+        </div>
+      </div>
+
+      <!-- TAB 1: Local Audio & Built-in Synth Deck -->
+      <div class="music-pane" id="pane-deck">
+        <div class="deck-progress-row" id="deckProgressRow">
+          <span class="time-code" id="audioCurrentTime">LIVE</span>
+          <input type="range" id="audioSeekBar" class="luxury-slider" min="0" max="100" value="100" step="0.1" aria-label="播放进度" />
+          <span class="time-code" id="audioDuration">∞ SYNTH</span>
+        </div>
+
+        <div class="deck-transport">
+          <div class="transport-left">
+            <button class="mini-icon-btn" id="shuffleBtn" title="随机播放">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+                <polyline points="16 3 21 3 21 8" /><line x1="4" y1="20" x2="21" y2="3" />
+                <polyline points="21 16 21 21 16 21" /><line x1="15" y1="15" x2="21" y2="21" />
+              </svg>
+            </button>
+            <button class="mini-icon-btn" id="prevTrackBtn" title="上一曲">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor">
+                <polygon points="19 20 9 12 19 4 19 20" /><rect x="5" y="4" width="2" height="16" rx="1" />
+              </svg>
+            </button>
+            <button class="deck-play-btn" id="musicPlayBtn" title="播放 / 暂停音乐 (M)">
+              <svg id="musicPlayIcon" width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+                <polygon points="7 4 20 12 7 20 7 4" />
+              </svg>
+            </button>
+            <button class="mini-icon-btn" id="nextTrackBtn" title="下一曲">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor">
+                <polygon points="5 4 15 12 5 20 5 4" /><rect x="17" y="4" width="2" height="16" rx="1" />
+              </svg>
+            </button>
+            <button class="mini-icon-btn active" id="loopBtn" title="循环模式">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+                <polyline points="17 1 21 5 17 9" /><path d="M3 11V9a4 4 0 0 1 4-4h14" />
+                <polyline points="7 23 3 19 7 15" /><path d="M21 13v2a4 4 0 0 1-4 4H3" />
+              </svg>
+            </button>
+          </div>
+          <div class="transport-right">
+            <button class="speed-pill" id="playbackRateBtn" title="倍速">1.0x</button>
+            <input type="range" id="musicVolumeSlider" class="luxury-slider volume-slider" min="0" max="1" step="0.01" value="0.72" aria-label="音乐音量" />
+          </div>
+        </div>
+
+        <div class="deck-import-bar" id="audioDropZone">
+          <label class="import-btn" for="localAudioInput" title="导入本地 MP3 / FLAC / WAV / M4A">
+            <span>导入本地</span>
+          </label>
+          <input type="file" id="localAudioInput" accept="audio/*" multiple hidden />
+          <div class="stream-input-wrap">
+            <input type="text" id="streamUrlInput" placeholder="粘贴音频直链 URL…" />
+            <button class="inline-add-btn" id="addStreamBtn">接入</button>
+          </div>
+        </div>
+
+        <div class="playlist-container" id="playlistContainer" aria-label="播放队列"></div>
+      </div>
+
+      <!-- TAB 2: External Music Platforms -->
+      <div class="music-pane" id="pane-platforms">
+        <div class="platform-input-card">
+          <div class="platform-badges">
+            <span class="p-badge">网易云</span>
+            <span class="p-badge">Spotify</span>
+            <span class="p-badge">B站</span>
+            <span class="p-badge">YouTube</span>
+            <span class="p-badge">Apple</span>
+          </div>
+          <div class="platform-form">
+            <input type="text" id="platformUrlInput" placeholder="粘贴歌单/单曲/BV链接…" />
+            <button class="accent-btn" id="connectPlatformBtn">接入</button>
+          </div>
+          <div class="platform-save-row">
+            <input type="text" id="platformTitleInput" placeholder="自定义收藏名称（可选）" />
+            <button class="ghost-btn" id="savePlatformBtn">收藏</button>
+          </div>
+        </div>
+
+        <div class="saved-stations-row" id="savedStationsList"></div>
+
+        <div class="embed-stage" id="embedStage">
+          <div class="embed-toolbar" id="embedToolbar" hidden>
+            <div class="embed-meta">
+              <span class="embed-provider-tag" id="embedProviderTag">PLATFORM</span>
+              <span class="embed-title-text" id="embedTitleText">未接入</span>
+            </div>
+            <div class="embed-actions">
+              <a class="embed-link-btn" id="embedExternalLink" href="#" target="_blank" rel="noopener">原平台 ↗</a>
+              <button class="embed-close-btn" id="embedClearBtn">关闭</button>
+            </div>
+          </div>
+          <div class="embed-frame-wrap" id="embedFrameWrap">
+            <div class="embed-placeholder">
+              <p>粘贴网易云 / Spotify / B站 / YouTube 链接</p>
+              <small>点击上方快捷音源一键加载</small>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 3: Multi-Track Ambient Soundscape Mixer -->
+      <div class="music-pane" id="pane-ambient">
+        <div class="ambient-recipes">
+          <button class="recipe-chip" data-recipe="rainStudy">雨夜书房</button>
+          <button class="recipe-chip" data-recipe="fireplace">暖冬壁炉</button>
+          <button class="recipe-chip" data-recipe="cafe">咖啡馆</button>
+          <button class="recipe-chip" data-recipe="forest">松风晨露</button>
+          <button class="recipe-chip clear-chip" data-recipe="clear">静音</button>
+        </div>
+
+        <div class="ambient-mixer-grid" id="ambientMixerGrid">
+          <div class="ambient-channel" data-channel="rain">
+            <div class="ch-head"><span class="ch-name">窗外细雨</span><span class="ch-val">0%</span></div>
+            <input type="range" class="luxury-slider ambient-slider" min="0" max="100" value="0" data-ambient-key="rain" aria-label="窗外细雨" />
+          </div>
+          <div class="ambient-channel" data-channel="fire">
+            <div class="ch-head"><span class="ch-name">壁炉柴火</span><span class="ch-val">0%</span></div>
+            <input type="range" class="luxury-slider ambient-slider" min="0" max="100" value="0" data-ambient-key="fire" aria-label="壁炉柴火" />
+          </div>
+          <div class="ambient-channel" data-channel="vinyl">
+            <div class="ch-head"><span class="ch-name">黑胶底噪</span><span class="ch-val">0%</span></div>
+            <input type="range" class="luxury-slider ambient-slider" min="0" max="100" value="0" data-ambient-key="vinyl" aria-label="黑胶底噪" />
+          </div>
+          <div class="ambient-channel" data-channel="cafe">
+            <div class="ch-head"><span class="ch-name">咖啡馆</span><span class="ch-val">0%</span></div>
+            <input type="range" class="luxury-slider ambient-slider" min="0" max="100" value="0" data-ambient-key="cafe" aria-label="咖啡馆" />
+          </div>
+          <div class="ambient-channel" data-channel="wind">
+            <div class="ch-head"><span class="ch-name">微风松涛</span><span class="ch-val">0%</span></div>
+            <input type="range" class="luxury-slider ambient-slider" min="0" max="100" value="0" data-ambient-key="wind" aria-label="微风松涛" />
+          </div>
+          <div class="ambient-channel" data-channel="brown">
+            <div class="ch-head"><span class="ch-name">深海粉噪</span><span class="ch-val">0%</span></div>
+            <input type="range" class="luxury-slider ambient-slider" min="0" max="100" value="0" data-ambient-key="brown" aria-label="深海粉噪" />
+          </div>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ======================================================================
+       BOTTOM FLOATING WHISPER CAPSULE (Quick Music + Auto-Hide Switch + Scene Cycle)
+       ====================================================================== -->
+  <div class="bottom-whisper-bar" id="zenMusicCapsule" aria-label="底部快捷控制微条">
+    <button class="zen-cap-btn" id="zenPlayPauseMusic" title="播放 / 暂停音乐 (M)">
+      <svg id="zenMusicIcon" width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
+        <polygon points="7 4 20 12 7 20 7 4" />
+      </svg>
+    </button>
+    <div class="zen-cap-track" id="zenTrackLabel">Midnight Rhodes · 午夜电钢</div>
+    <div class="zen-eq-bars" id="zenEqBars" aria-hidden="true">
+      <span></span><span></span><span></span><span></span>
+    </div>
+    <span class="whisper-sep"></span>
+    <button class="whisper-chip" id="bottomAutoHideBtn" title="切换周边操控台：划过弹出 / 常驻展开 (H)">划过弹出</button>
+    <button class="whisper-chip" id="bottomSceneNextBtn" title="切换下一张动态风景 (B)">换景</button>
+    <button class="whisper-chip" id="zenExitBtn" hidden>退出纯净</button>
+  </div>
+
+  <!-- Box Breathing Relaxation Modal -->
+  <div class="modal-backdrop" id="breathModal" hidden>
+    <div class="modal-card breath-card" role="dialog" aria-modal="true" aria-labelledby="breathModalTitle">
+      <div class="modal-head">
+        <div>
+          <span class="kicker">MINDFUL RESET</span>
+          <h3 id="breathModalTitle">四拍箱式呼吸</h3>
+        </div>
+        <button class="icon-btn" id="closeBreathModal" aria-label="关闭">✕</button>
+      </div>
+      <div class="breath-orb-stage">
+        <div class="breath-ring" id="breathRing">
+          <div class="breath-core" id="breathCore">
+            <span class="breath-phase" id="breathPhaseText">准备</span>
+            <span class="breath-count" id="breathCountText">4</span>
+          </div>
+        </div>
+      </div>
+      <p class="breath-desc">吸气 4 秒 · 屏息 4 秒 · 呼气 4 秒 · 屏息 4 秒，快速恢复专注力</p>
+      <div class="modal-foot">
+        <button class="accent-btn" id="toggleBreathBtn">开始调息</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Keyboard Shortcuts Modal -->
+  <div class="modal-backdrop" id="shortcutModal" hidden>
+    <div class="modal-card shortcut-card" role="dialog" aria-modal="true" aria-labelledby="shortcutModalTitle">
+      <div class="modal-head">
+        <div>
+          <span class="kicker">KEYBOARD CRAFT</span>
+          <h3 id="shortcutModalTitle">快捷键指南</h3>
+        </div>
+        <button class="icon-btn" id="closeShortcutModal" aria-label="关闭">✕</button>
+      </div>
+      <div class="shortcut-grid">
+        <div class="sc-row"><span>开始 / 暂停专注计时</span><kbd>Space</kbd></div>
+        <div class="sc-row"><span>播放 / 暂停音频台音乐</span><kbd>M</kbd></div>
+        <div class="sc-row"><span>切换周边操控台「划过弹出 / 常驻」</span><kbd>H</kbd></div>
+        <div class="sc-row"><span>切换下一张动态风景</span><kbd>B</kbd></div>
+        <div class="sc-row"><span>打开 / 关闭全屏滚动歌词</span><kbd>L</kbd></div>
+        <div class="sc-row"><span>纯净沉浸模式（隐藏全部边缘手柄）</span><kbd>F</kbd></div>
+        <div class="sc-row"><span>重置计时器</span><kbd>R</kbd></div>
+        <div class="sc-row"><span>切换 4 套配色质感</span><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Full Scrolling Live Lyrics Theater Modal -->
+  <div class="modal-backdrop" id="lyricsModal" hidden>
+    <div class="modal-card lyrics-theater-card" role="dialog" aria-modal="true" aria-labelledby="lyricsModalTrack">
+      <div class="modal-head lyrics-head">
+        <div class="lyrics-title-wrap">
+          <span class="kicker">LIVE SYNCED LYRICS</span>
+          <h3 id="lyricsModalTrack">窗口实时歌词</h3>
+          <div class="lyrics-meta-sub" id="lyricsModalSource">支持酷狗 PC 自动同步 / 云端搜索 / 本地 .lrc / .krc 导入</div>
+        </div>
+        <div class="lyrics-head-tools">
+          <button class="subtle-pill-btn" id="toggleRibbonBtn">主屏歌词 · 开</button>
+          <button class="subtle-pill-btn" id="lyricFontToggleBtn">字号 · 标准</button>
+          <button class="icon-btn" id="closeLyricsModal" aria-label="关闭歌词">✕</button>
+        </div>
+      </div>
+
+      <div class="lyrics-search-strip">
+        <input type="text" id="modalLyricSearchInput" placeholder="手动搜索歌曲匹配歌词（例：陈奕迅 - 十年 / 晴天）…" />
+        <button class="inline-add-btn" id="modalLyricSearchBtn">匹配歌词</button>
+        <div class="offset-group" title="微调歌词与播放器的时间差（点击任意歌词行也可一键校准）">
+          <button class="offset-btn" id="lyricOffsetMinus">-0.5s</button>
+          <button class="offset-val" id="lyricOffsetReset"><span id="lyricOffsetVal">+0.0s</span></button>
+          <button class="offset-btn" id="lyricOffsetPlus">+0.5s</button>
+        </div>
+      </div>
+
+      <div class="full-lyrics-list" id="fullLyricsList"></div>
+
+      <div class="lyrics-theater-foot">
+        <span class="lyrics-tip">提示：点击任意一句歌词即可瞬间校准进度</span>
+        <div class="lyrics-remote">
+          <button class="mini-icon-btn" id="lyPrevBtn" title="上一曲">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+              <polygon points="19 20 9 12 19 4 19 20" /><rect x="5" y="4" width="2" height="16" rx="1" />
+            </svg>
+          </button>
+          <button class="deck-play-btn kg-play-btn" id="lyPlayBtn" title="播放 / 暂停">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+              <polygon points="7 4 20 12 7 20 7 4" />
+            </svg>
+          </button>
+          <button class="mini-icon-btn" id="lyNextBtn" title="下一曲">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+              <polygon points="5 4 15 12 5 20 5 4" /><rect x="17" y="4" width="2" height="16" rx="1" />
+            </svg>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Software Update Center Modal -->
+  <div class="modal-backdrop" id="updateModal" hidden>
+    <div class="modal-card update-modal-card" role="dialog" aria-modal="true" aria-labelledby="updateModalTitle">
+      <div class="modal-head">
+        <div>
+          <span class="kicker">SOFTWARE UPDATE</span>
+          <h3 id="updateModalTitle">软件更新中心</h3>
+        </div>
+        <button class="icon-btn" id="closeUpdateModal" aria-label="关闭">✕</button>
+      </div>
+
+      <div class="update-ver-row">
+        <div class="update-ver-meta">
+          <span class="mini-label">当前版本</span>
+          <strong class="update-ver-code" id="updateCurrentVer">v2.4.0</strong>
+        </div>
+        <span class="update-status-text" id="updateStatusText">可配置在线更新源或直接导入本地更新包</span>
+      </div>
+
+      <div class="update-feed-box">
+        <label class="mini-label" for="updateFeedUrlInput">更新源地址（支持 latest.json 链接 / github:用户名/仓库 / 局域网路径）</label>
+        <div class="update-feed-row">
+          <input type="text" id="updateFeedUrlInput" placeholder="例：https://你的域名/latest.json 或 github:你的用户名/atelier-study" />
+          <button class="ghost-btn" id="saveUpdateConfigBtn">保存</button>
+        </div>
+        <div class="update-opt-row">
+          <label class="update-checkbox-label">
+            <input type="checkbox" id="updateAutoCheckBox" checked />
+            <span>启动软件时自动检查更新</span>
+          </label>
+          <div class="update-btn-group">
+            <button class="ghost-btn" id="importLocalZipBtn" title="导入你收到的新版 .zip 压缩包一键升级，保留全部学习数据">导入本地 .zip</button>
+            <button class="accent-btn" id="checkUpdateBtn">检查更新</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Available Update Details Card -->
+      <div class="update-avail-card" id="updateAvailableCard" hidden>
+        <div class="update-avail-head">
+          <span class="update-new-badge" id="updateNewVerBadge">v2.4.0</span>
+          <span class="update-date" id="updateReleaseDate"></span>
+        </div>
+        <pre class="update-notes-pre" id="updateReleaseNotes"></pre>
+
+        <div class="update-progress-box" id="updateProgressBox" hidden>
+          <div class="kg-progress-track">
+            <div class="kg-progress-fill" id="updateProgressFill"></div>
+          </div>
+          <div class="update-progress-text" id="updateProgressText">准备中…</div>
+        </div>
+
+        <div class="update-avail-actions">
+          <button class="accent-btn" id="downloadUpdateBtn">下载更新包</button>
+          <button class="accent-btn" id="applyUpdateBtn" hidden>立即安装并重启</button>
+        </div>
+      </div>
+
+      <div class="update-foot-tip">
+        升级过程会自动保留你的专注任务、学习便签、统计数据、音乐路径与歌词位置设置。
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div class="toast-container" id="toastContainer" aria-live="polite"></div>
+
+  <!-- Hidden HTML5 Audio Element -->
+  <audio id="nativeAudioEl" crossorigin="anonymous" preload="metadata"></audio>
+
+  <script src="audio-engine.js"></script>
+  <script src="music-hub.js"></script>
+  <script src="scene-engine.js"></script>
+  <script src="kugou-lyrics.js"></script>
+  <script src="updater.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,344 @@
+package com.atelier.study
+
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.Intent
+import android.graphics.Color
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.webkit.JavascriptInterface
+import android.webkit.PermissionRequest
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.webkit.WebViewAssetLoader
+import org.json.JSONObject
+import java.util.concurrent.Executors
+
+class MainActivity : AppCompatActivity() {
+
+    private lateinit var webView: WebView
+    private var filePathCallback: ValueCallback<Array<Uri>>? = null
+    private val bgExecutor = Executors.newCachedThreadPool()
+    private var lastBackPressMs = 0L
+
+    private val fileChooserLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val cb = filePathCallback
+        filePathCallback = null
+        if (cb == null) return@registerForActivityResult
+
+        if (result.resultCode != Activity.RESULT_OK || result.data == null) {
+            cb.onReceiveValue(null)
+            return@registerForActivityResult
+        }
+
+        val data = result.data!!
+        val uris = mutableListOf<Uri>()
+        val clip = data.clipData
+        if (clip != null) {
+            for (i in 0 until clip.itemCount) {
+                clip.getItemAt(i)?.uri?.let { uris.add(it) }
+            }
+        } else {
+            data.data?.let { uris.add(it) }
+        }
+        cb.onReceiveValue(if (uris.isNotEmpty()) uris.toTypedArray() else null)
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        // Edge-to-edge immersive fullscreen (safe for Android 7–15 & punch-hole / rounded tablet displays)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.statusBarColor = Color.TRANSPARENT
+        window.navigationBarColor = Color.TRANSPARENT
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val lp = window.attributes
+            lp.layoutInDisplayCutoutMode =
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            window.attributes = lp
+        }
+        // Keep tablet screen awake by default while studying (toggleable in topbar)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        applyImmersiveSystemBars()
+
+        webView = WebView(this).apply {
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            setBackgroundColor(Color.parseColor("#0A0B0E"))
+            overScrollMode = WebView.OVER_SCROLL_NEVER
+        }
+        setContentView(webView)
+
+        val assetLoader = WebViewAssetLoader.Builder()
+            .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
+            .build()
+
+        webView.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            databaseEnabled = true
+            allowFileAccess = true
+            allowContentAccess = true
+            mediaPlaybackRequiresUserGesture = false
+            useWideViewPort = true
+            loadWithOverviewMode = true
+            setSupportZoom(false)
+            builtInZoomControls = false
+            displayZoomControls = false
+            // Prevent OS large-font scaling on Xiaomi/Huawei/Samsung tablets from breaking clock layout
+            textZoom = 100
+            mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            cacheMode = WebSettings.LOAD_DEFAULT
+        }
+
+        webView.addJavascriptInterface(AtelierAndroidBridge(), "AtelierAndroid")
+
+        webView.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(
+                view: WebView,
+                request: WebResourceRequest
+            ): WebResourceResponse? {
+                return assetLoader.shouldInterceptRequest(request.url)
+            }
+
+            override fun shouldOverrideUrlLoading(
+                view: WebView,
+                request: WebResourceRequest
+            ): Boolean {
+                val url = request.url.toString()
+                val host = (request.url.host ?: "").lowercase()
+                if (host == "appassets.androidplatform.net") return false
+                // Allow embedded music platform frames without jumping out
+                if (!request.isForMainFrame) return false
+                // Open external links (e.g. APK updates or "原平台 ↗") cleanly in system browser
+                openExternalUrlInternal(url)
+                return true
+            }
+        }
+
+        webView.webChromeClient = object : WebChromeClient() {
+            override fun onShowFileChooser(
+                webView: WebView?,
+                callback: ValueCallback<Array<Uri>>?,
+                params: FileChooserParams?
+            ): Boolean {
+                // Cancel any dangling callback so future file taps never freeze
+                filePathCallback?.onReceiveValue(null)
+                filePathCallback = callback
+
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    val accepts = params?.acceptTypes?.filter { !it.isNullOrBlank() } ?: emptyList()
+                    val allowMulti = params?.mode == FileChooserParams.MODE_OPEN_MULTIPLE
+                    putExtra(Intent.EXTRA_ALLOW_MULTIPLE, allowMulti)
+
+                    val mimeTypes = mutableListOf<String>()
+                    for (raw in accepts) {
+                        for (part in raw.split(",")) {
+                            val token = part.trim()
+                            when {
+                                token.contains("/") -> mimeTypes.add(token)
+                                token.equals(".lrc", true) || token.equals(".krc", true) || token.equals(".txt", true) -> {
+                                    mimeTypes.add("text/*")
+                                    mimeTypes.add("application/octet-stream")
+                                }
+                                token.equals(".mp4", true) -> mimeTypes.add("video/mp4")
+                                token.equals(".webm", true) -> mimeTypes.add("video/webm")
+                            }
+                        }
+                    }
+
+                    if (mimeTypes.size == 1) {
+                        type = mimeTypes[0]
+                    } else {
+                        type = "*/*"
+                        if (mimeTypes.isNotEmpty()) {
+                            putExtra(Intent.EXTRA_MIME_TYPES, mimeTypes.distinct().toTypedArray())
+                        }
+                    }
+                }
+
+                return try {
+                    fileChooserLauncher.launch(intent)
+                    true
+                } catch (_: Exception) {
+                    filePathCallback = null
+                    false
+                }
+            }
+
+            override fun onPermissionRequest(request: PermissionRequest?) {
+                try {
+                    request?.grant(request.resources)
+                } catch (_: Exception) {
+                    request?.deny()
+                }
+            }
+        }
+
+        // Push hardware display cutout & safe-area insets into CSS custom properties
+        ViewCompat.setOnApplyWindowInsetsListener(webView) { _, insets ->
+            val cutout = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            val density = resources.displayMetrics.density.coerceAtLeast(1f)
+            val topDp = (cutout.top / density).toInt()
+            val bottomDp = (maxOf(cutout.bottom, ime.bottom) / density).toInt()
+            val leftDp = (cutout.left / density).toInt()
+            val rightDp = (cutout.right / density).toInt()
+            webView.post {
+                webView.evaluateJavascript(
+                    "window.__onAndroidInsets && window.__onAndroidInsets($topDp,$bottomDp,$leftDp,$rightDp);",
+                    null
+                )
+            }
+            insets
+        }
+
+        // Handle hardware / gesture Back button cleanly (dismiss drawer/modal before exit)
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                webView.evaluateJavascript(
+                    "(window.__onAndroidBackPress ? window.__onAndroidBackPress() : 'exit')"
+                ) { raw ->
+                    val res = (raw ?: "").replace("\"", "").trim()
+                    if (res != "consumed") {
+                        val now = System.currentTimeMillis()
+                        if (now - lastBackPressMs < 1800L) {
+                            finish()
+                        } else {
+                            lastBackPressMs = now
+                            Toast.makeText(this@MainActivity, "再按一次退出 ATELIER 研习室", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+            }
+        })
+
+        webView.loadUrl("https://appassets.androidplatform.net/assets/www/index.html")
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) applyImmersiveSystemBars()
+    }
+
+    override fun onDestroy() {
+        bgExecutor.shutdownNow()
+        try {
+            webView.destroy()
+        } catch (_: Exception) {}
+        super.onDestroy()
+    }
+
+    private fun applyImmersiveSystemBars() {
+        try {
+            val ctrl = WindowInsetsControllerCompat(window, window.decorView)
+            ctrl.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            ctrl.hide(WindowInsetsCompat.Type.systemBars())
+        } catch (_: Exception) {}
+    }
+
+    private fun openExternalUrlInternal(url: String) {
+        try {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(intent)
+        } catch (_: Exception) {
+            runOnUiThread {
+                Toast.makeText(this, "无法打开链接：$url", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    inner class AtelierAndroidBridge {
+        @JavascriptInterface
+        fun getAppVersion(): String = BuildConfig.VERSION_NAME
+
+        @JavascriptInterface
+        fun setKeepScreenOn(enabled: Boolean) {
+            runOnUiThread {
+                if (enabled) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                } else {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun getMediaStatus(): String {
+            return AtelierMediaNotificationService.getLiveMediaStatusJson(this@MainActivity)
+        }
+
+        @JavascriptInterface
+        fun mediaControl(action: String, posMs: Long): String {
+            return AtelierMediaNotificationService.sendMediaControl(this@MainActivity, action, posMs)
+        }
+
+        @JavascriptInterface
+        fun openNotificationAccessSettings() {
+            runOnUiThread {
+                try {
+                    val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    startActivity(intent)
+                } catch (_: Exception) {
+                    Toast.makeText(
+                        this@MainActivity,
+                        "请在系统设置中搜索「通知使用权」并允许 ATELIER 研习室",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun fetchLyricsAsync(reqId: String, title: String, artist: String, durationMs: Long) {
+            bgExecutor.execute {
+                val json = try {
+                    LyricsApiClient.fetchLyricsJson(title, artist, durationMs)
+                } catch (_: Exception) {
+                    "{\"ok\":false}"
+                }
+                val safeId = JSONObject.quote(reqId)
+                val safePayload = JSONObject.quote(json)
+                runOnUiThread {
+                    if (!isDestroyed && !isFinishing) {
+                        webView.evaluateJavascript(
+                            "window.__onAndroidLyrics && window.__onAndroidLyrics($safeId, $safePayload);",
+                            null
+                        )
+                    }
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun openExternalUrl(url: String) {
+            openExternalUrlInternal(url)
+        }
+    }
+}

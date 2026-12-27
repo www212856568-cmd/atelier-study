@@ -15,77 +15,74 @@
     {
       id: 'fuji-snow',
       name: '富士暮雪',
-      subtitle: '河口湖黄昏实景 · 远山灯火与微雪',
+      subtitle: '河口湖黄昏动态实景 · 远山灯火与微雪',
+      video: 'assets/scenes/fuji-snow.mp4',
       image: 'assets/scenes/fuji-snow.jpg?v=3',
       position: '50% 42%',
-      weather: 'softSnow',
-      weatherLabel: '微雪',
+      weather: 'none',
+      weatherLabel: '暮雪动图',
       brightTone: false,
     },
     {
       id: 'fuji-pagoda',
       name: '富士晨塔',
-      subtitle: '忠灵塔破晓实景 · 远眺积雪富士山',
+      subtitle: '忠灵塔破晓动态实景 · 远眺富士山飞雪',
+      video: 'assets/scenes/fuji-pagoda.mp4',
       image: 'assets/scenes/fuji-pagoda.jpg?v=3',
       position: '50% 46%',
-      weather: 'lightMist',
-      weatherLabel: '晨岚',
+      weather: 'none',
+      weatherLabel: '飞雪动图',
       brightTone: true,
     },
     {
       id: 'winter-pine',
       name: '林海雪湖',
-      subtitle: '针叶林雪湖实拍 · 真实漫天飞雪',
+      subtitle: '针叶林雪湖动态实景 · 真实漫天飞雪',
+      video: 'assets/scenes/winter-pine.mp4',
       image: 'assets/scenes/winter-pine.jpg?v=3',
       position: '50% 52%',
-      weather: 'realSnow',
-      weatherLabel: '飞雪',
+      weather: 'none',
+      weatherLabel: '飞雪动图',
       brightTone: true,
-    },
-    {
-      id: 'kyoto-rain',
-      name: '暮雨京都',
-      subtitle: '八坂古巷黄昏实景 · 细雨微澜',
-      image: 'assets/scenes/kyoto-rain.jpg',
-      position: '50% 48%',
-      weather: 'rain',
-      weatherLabel: '细雨',
-      brightTone: false,
     },
     {
       id: 'aurora-lake',
       name: '极光静湖',
-      subtitle: '冰岛镜湖极光实拍 · 夜空星辉',
+      subtitle: '冰岛镜湖动态实景 · 极光流转星辉',
+      video: 'assets/scenes/aurora-lake.mp4',
       image: 'assets/scenes/aurora-lake.jpg',
       position: '50% 42%',
-      weather: 'aurora',
-      weatherLabel: '极光',
+      weather: 'none',
+      weatherLabel: '极光动图',
       brightTone: false,
     },
     {
       id: 'starry-mountain',
       name: '星野雪峰',
-      subtitle: '落基山雪峰镜湖实拍 · 静谧星轨',
+      subtitle: '落基山雪峰镜湖动态实景 · 静谧星夜',
+      video: 'assets/scenes/starry-mountain.mp4',
       image: 'assets/scenes/starry-mountain.jpg',
       position: '50% 46%',
-      weather: 'stars',
-      weatherLabel: '星轨',
+      weather: 'none',
+      weatherLabel: '星夜动图',
       brightTone: false,
     },
     {
       id: 'misty-forest',
       name: '林海落日',
-      subtitle: '群山松林夕阳实拍 · 暮色微光',
+      subtitle: '群山松林夕阳动态实景 · 暮色流光',
+      video: 'assets/scenes/misty-forest.mp4',
       image: 'assets/scenes/misty-forest.jpg',
       position: '50% 48%',
-      weather: 'sunmotes',
-      weatherLabel: '微光',
+      weather: 'none',
+      weatherLabel: '落日动图',
       brightTone: false,
     },
     {
       id: 'minimal',
       name: '极简纯色',
       subtitle: '关闭风景背景 · 纯粹建筑光影',
+      video: '',
       image: '',
       position: '50% 50%',
       weather: 'none',
@@ -104,6 +101,7 @@
 
       this.prefs = this._loadPrefs();
       this.activeLayer = 'A';
+      this._videoLoadToken = 0;
 
       this.stageEl = document.getElementById('scenicBackdrop');
       this.layerA = document.getElementById('scenicImgA');
@@ -127,13 +125,91 @@
       this.snowSprites = this._createOpticalSnowSprites();
 
       this._bindDOM();
+      this._initVideoLifecycle();
       this._initCanvas();
       this._initParallax();
       this._renderGallery();
-      this.applyScene(this.prefs.sceneId, true);
       this.applyClarity(this.prefs.clarity);
-      this.applyMotion(this.prefs.motion);
+      this.applyMotion(this.prefs.motion, true);
+      this.applyScene(this.prefs.sceneId, true);
       this.applyAutoRotate(this.prefs.autoRotate, true);
+    }
+
+    _initVideoLifecycle() {
+      if (!this.videoEl) return;
+      this.videoEl.muted = true;
+      this.videoEl.defaultMuted = true;
+      this.videoEl.loop = true;
+      this.videoEl.playsInline = true;
+      this.videoEl.setAttribute('playsinline', '');
+      this.videoEl.setAttribute('webkit-playsinline', '');
+
+      // Pause background video when tablet/window goes hidden to save battery; resume cleanly on return
+      document.addEventListener('visibilitychange', () => {
+        if (!this.videoEl || !this.videoEl.src) return;
+        if (document.hidden) {
+          this.videoEl.pause();
+        } else if (this.prefs.motion && this.videoEl.classList.contains('visible')) {
+          this.videoEl.play().catch(() => {});
+        }
+      });
+
+      // Fallback autoplay kick on first user gesture (for strict mobile browsers)
+      const kickPlay = () => {
+        if (this.videoEl && this.videoEl.src && this.prefs.motion && this.videoEl.paused) {
+          this.videoEl.play().catch(() => {});
+        }
+      };
+      window.addEventListener('pointerdown', kickPlay, { passive: true });
+      window.addEventListener('touchstart', kickPlay, { passive: true });
+    }
+
+    _mountSceneVideo(videoSrc, posterSrc, position) {
+      if (!this.videoEl) return;
+      const token = ++this._videoLoadToken;
+
+      if (!videoSrc || !this.prefs.motion) {
+        this.videoEl.pause();
+        this.videoEl.classList.remove('visible');
+        return;
+      }
+
+      const reveal = () => {
+        if (token !== this._videoLoadToken) return;
+        this.videoEl.classList.add('visible');
+      };
+
+      this.videoEl.classList.remove('visible');
+      this.videoEl.muted = true;
+      this.videoEl.defaultMuted = true;
+      this.videoEl.autoplay = true;
+      this.videoEl.loop = true;
+      this.videoEl.playsInline = true;
+      this.videoEl.style.objectPosition = position || '50% 50%';
+      if (posterSrc) this.videoEl.poster = posterSrc;
+
+      this.videoEl.onplaying = reveal;
+      this.videoEl.onloadeddata = () => {
+        if (token !== this._videoLoadToken) return;
+        this.videoEl.play().then(reveal).catch(() => {});
+      };
+      this.videoEl.oncanplay = () => {
+        if (token !== this._videoLoadToken) return;
+        this.videoEl.play().then(reveal).catch(() => {});
+      };
+
+      // Avoid double-loading if exact same video is already loading or playing
+      const currentAttr = this.videoEl.getAttribute('data-scene-src') || '';
+      if (currentAttr === videoSrc && !this.videoEl.error) {
+        if (this.videoEl.readyState >= 2) reveal();
+        this.videoEl.play().then(reveal).catch(() => {});
+        return;
+      }
+
+      this.videoEl.setAttribute('data-scene-src', videoSrc);
+      this.videoEl.src = videoSrc;
+      this.videoEl.load();
+      this.videoEl.play().then(reveal).catch(() => {});
     }
 
     _createOpticalSnowSprites() {
@@ -193,16 +269,12 @@
       this.prefs.sceneId = scene.id;
       this._savePrefs();
 
-      if (this.videoEl) {
-        this.videoEl.pause();
-        this.videoEl.classList.remove('visible');
-      }
-
-      const hasScene = Boolean(scene.image);
+      const hasScene = Boolean(scene.image || scene.video);
       document.body.classList.toggle('has-scenic', hasScene);
       document.body.classList.toggle('scenic-bright', Boolean(scene.brightTone));
 
-      if (hasScene) {
+      if (hasScene && scene.image) {
+        // Show exact matching first-frame poster immediately (0ms instant paint, zero black flash!)
         const nextLayer = this.activeLayer === 'A' ? this.layerB : this.layerA;
         const prevLayer = this.activeLayer === 'A' ? this.layerA : this.layerB;
 
@@ -210,7 +282,7 @@
         nextLayer.style.backgroundPosition = scene.position || '50% 50%';
         nextLayer.classList.remove('kb-active');
         void nextLayer.offsetWidth;
-        if (this.prefs.motion) nextLayer.classList.add('kb-active');
+        if (this.prefs.motion && !scene.video) nextLayer.classList.add('kb-active');
 
         nextLayer.classList.add('visible');
         prevLayer.classList.remove('visible');
@@ -220,12 +292,15 @@
         this.layerB.classList.remove('visible');
       }
 
+      // Mount and crossfade live MP4 wallpaper smoothly on top of its matching poster
+      this._mountSceneVideo(scene.video || '', scene.image || '', scene.position || '50% 50%');
+
       this._rebuildParticles(scene.weather);
       this._updateSceneHeaderLabel(scene.name);
       this._renderGallery();
 
       if (!silent) {
-        this.toast(`风景已切换：${scene.name}${scene.weather !== 'none' ? ` · ${scene.weatherLabel}` : ''}`);
+        this.toast(`动态风景已切换：${scene.name} · ${scene.weatherLabel}`);
       }
     }
 
@@ -294,19 +369,35 @@
       if (readout) readout.textContent = `${clarity}%`;
     }
 
-    applyMotion(enabled) {
+    applyMotion(enabled, isBoot = false) {
       this.prefs.motion = Boolean(enabled);
       this._savePrefs();
 
+      const curScene = this.scenes.find((s) => s.id === this.prefs.sceneId);
       document.body.classList.toggle('scenic-motion-off', !this.prefs.motion);
-      if (this.prefs.motion) {
-        if (this.layerA.classList.contains('visible')) this.layerA.classList.add('kb-active');
-        if (this.layerB.classList.contains('visible')) this.layerB.classList.add('kb-active');
-      } else {
-        this.layerA.classList.remove('kb-active');
-        this.layerB.classList.remove('kb-active');
-        document.documentElement.style.setProperty('--px', '0px');
-        document.documentElement.style.setProperty('--py', '0px');
+      if (!isBoot) {
+        if (this.prefs.motion) {
+          if (curScene && curScene.video) {
+            this._mountSceneVideo(curScene.video, curScene.image, curScene.position);
+          } else if (this.prefs.sceneId === 'custom' && this.customMediaType === 'video' && this.videoEl) {
+            this.videoEl.classList.add('visible');
+            this.videoEl.play().catch(() => {});
+          } else {
+            if (this.layerA.classList.contains('visible')) this.layerA.classList.add('kb-active');
+            if (this.layerB.classList.contains('visible')) this.layerB.classList.add('kb-active');
+          }
+        } else {
+          if (this.videoEl) {
+            this.videoEl.pause();
+            if (curScene && curScene.image) {
+              this.videoEl.classList.remove('visible');
+            }
+          }
+          this.layerA.classList.remove('kb-active');
+          this.layerB.classList.remove('kb-active');
+          document.documentElement.style.setProperty('--px', '0px');
+          document.documentElement.style.setProperty('--py', '0px');
+        }
       }
 
       const btn = document.getElementById('toggleMotionBtn');

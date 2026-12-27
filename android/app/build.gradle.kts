@@ -11,8 +11,12 @@ android {
         applicationId = "com.atelier.study"
         minSdk = 24
         targetSdk = 34
-        versionCode = 241
-        versionName = "2.4.1"
+        versionCode = 250
+        versionName = "2.5.0"
+    }
+
+    androidResources {
+        noCompress += listOf("mp4", "webm")
     }
 
     signingConfigs {

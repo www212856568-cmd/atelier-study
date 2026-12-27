@@ -29,6 +29,8 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.webkit.WebViewAssetLoader
 import org.json.JSONObject
+import java.io.FilterInputStream
+import java.io.InputStream
 import java.util.concurrent.Executors
 
 class MainActivity : AppCompatActivity() {
@@ -120,7 +122,17 @@ class MainActivity : AppCompatActivity() {
                 view: WebView,
                 request: WebResourceRequest
             ): WebResourceResponse? {
-                return assetLoader.shouldInterceptRequest(request.url)
+                val url = request.url
+                if (url.host.equals("appassets.androidplatform.net", ignoreCase = true)) {
+                    val path = url.path ?: ""
+                    if (path.startsWith("/assets/") &&
+                        (path.endsWith(".mp4", ignoreCase = true) || path.endsWith(".webm", ignoreCase = true))
+                    ) {
+                        val rangeResp = serveAssetVideoWithRange(path.removePrefix("/assets/"), request)
+                        if (rangeResp != null) return rangeResp
+                    }
+                }
+                return assetLoader.shouldInterceptRequest(url)
             }
 
             override fun shouldOverrideUrlLoading(
@@ -250,6 +262,82 @@ class MainActivity : AppCompatActivity() {
             webView.destroy()
         } catch (_: Exception) {}
         super.onDestroy()
+    }
+
+    private fun serveAssetVideoWithRange(assetPath: String, request: WebResourceRequest): WebResourceResponse? {
+        return try {
+            val afd = assets.openFd(assetPath)
+            val totalLen = afd.length
+            val mime = if (assetPath.endsWith(".webm", ignoreCase = true)) "video/webm" else "video/mp4"
+            val rangeHeader = request.requestHeaders?.entries
+                ?.firstOrNull { it.key.equals("Range", ignoreCase = true) }?.value
+
+            var start = 0L
+            var end = (totalLen - 1L).coerceAtLeast(0L)
+            var isPartial = false
+
+            if (!rangeHeader.isNullOrBlank() && rangeHeader.startsWith("bytes=", ignoreCase = true) && totalLen > 0L) {
+                val spec = rangeHeader.substring(6).substringBefore(',').trim()
+                val parts = spec.split('-')
+                if (parts.size == 2) {
+                    val s = parts[0].toLongOrNull()
+                    val e = parts[1].toLongOrNull()
+                    if (s == null && e != null && e > 0L) {
+                        start = (totalLen - e).coerceAtLeast(0L)
+                        end = totalLen - 1L
+                        isPartial = true
+                    } else if (s != null && s in 0L until totalLen) {
+                        start = s
+                        end = if (e != null) e.coerceAtMost(totalLen - 1L) else totalLen - 1L
+                        if (end >= start) isPartial = true
+                    }
+                }
+            }
+
+            val contentLen = (end - start + 1L).coerceAtLeast(0L)
+            val rawStream = afd.createInputStream()
+            var toSkip = start
+            while (toSkip > 0L) {
+                val skipped = rawStream.skip(toSkip)
+                if (skipped <= 0L) break
+                toSkip -= skipped
+            }
+
+            val boundedStream: InputStream = object : FilterInputStream(rawStream) {
+                private var remaining = contentLen
+                override fun read(): Int {
+                    if (remaining <= 0L) return -1
+                    val b = super.read()
+                    if (b >= 0) remaining--
+                    return b
+                }
+                override fun read(b: ByteArray, off: Int, len: Int): Int {
+                    if (remaining <= 0L) return -1
+                    val toRead = minOf(len.toLong(), remaining).toInt()
+                    val n = super.read(b, off, toRead)
+                    if (n > 0) remaining -= n
+                    return n
+                }
+                override fun close() {
+                    try { super.close() } catch (_: Exception) {}
+                    try { afd.close() } catch (_: Exception) {}
+                }
+            }
+
+            val headers = mutableMapOf(
+                "Accept-Ranges" to "bytes",
+                "Content-Length" to contentLen.toString(),
+                "Cache-Control" to "public, max-age=86400"
+            )
+            if (isPartial) {
+                headers["Content-Range"] = "bytes $start-$end/$totalLen"
+                WebResourceResponse(mime, null, 206, "Partial Content", headers, boundedStream)
+            } else {
+                WebResourceResponse(mime, null, 200, "OK", headers, boundedStream)
+            }
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun applyImmersiveSystemBars() {

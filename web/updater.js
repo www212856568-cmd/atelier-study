@@ -14,7 +14,7 @@
       this.toast = toastFn || (() => {});
       this.androidBridge = window.AtelierAndroid || null;
       this.bridgeAvailable = Boolean(this.androidBridge) || (window.location.protocol.startsWith('http') && !/appassets\.androidplatform\.net/i.test(window.location.hostname));
-      this.currentVersion = '2.4.1';
+      this.currentVersion = '2.5.0';
       this.latestInfo = null;
       this.progressTimer = null;
       this._androidUpdateCbs = {};
@@ -41,7 +41,7 @@
 
     _initFromAndroid() {
       try {
-        const ver = (this.androidBridge.getAppVersion && this.androidBridge.getAppVersion()) || '2.4.1';
+        const ver = (this.androidBridge.getAppVersion && this.androidBridge.getAppVersion()) || '2.5.0';
         this.currentVersion = ver;
         this._setVersionLabels(ver);
         const urlInput = document.getElementById('updateFeedUrlInput');
@@ -74,7 +74,7 @@
         const data = await res.json();
         if (!data.ok) return;
 
-        this.currentVersion = data.currentVersion || '2.4.1';
+        this.currentVersion = data.currentVersion || '2.5.0';
         this._setVersionLabels(this.currentVersion);
 
         const urlInput = document.getElementById('updateFeedUrlInput');

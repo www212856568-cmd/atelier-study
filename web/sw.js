@@ -1,5 +1,5 @@
 /* ATELIER · 研习室 Offline Service Worker (Android Tablet PWA Support) */
-const CACHE_NAME = 'atelier-study-v2.4.1';
+const CACHE_NAME = 'atelier-study-v2.5.0';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -16,7 +16,6 @@ const CORE_ASSETS = [
   './assets/scenes/fuji-snow.jpg',
   './assets/scenes/fuji-pagoda.jpg',
   './assets/scenes/winter-pine.jpg',
-  './assets/scenes/kyoto-rain.jpg',
   './assets/scenes/aurora-lake.jpg',
   './assets/scenes/starry-mountain.jpg',
   './assets/scenes/misty-forest.jpg'
@@ -41,15 +40,18 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
+  // Never intercept Range video requests (Cache.put rejects HTTP 206 Partial Content)
+  if (req.headers.get('range')) return;
   const url = new URL(req.url);
   if (url.pathname.startsWith('/api/')) return;
+  if (/\.(mp4|webm)$/i.test(url.pathname)) return;
   if (url.origin !== self.location.origin) return;
 
   event.respondWith(
     caches.match(req, { ignoreSearch: true }).then((cached) => {
       const networkFetch = fetch(req)
         .then((res) => {
-          if (res && res.ok && res.type === 'basic') {
+          if (res && res.ok && res.status === 200 && res.type === 'basic') {
             const copy = res.clone();
             caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => {});
           }

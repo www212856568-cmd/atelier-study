@@ -1,0 +1,11 @@
+{
+    "downloadUrl":  "https://github.com/www212856568-cmd/atelier-study/releases/download/v2.4.1/ATELIER-.-Win64.zip",
+    "apkMirrorUrl":  "https://ghfast.top/https://github.com/www212856568-cmd/atelier-study/releases/download/v2.4.1/ATELIER-Tablet-Android.apk",
+    "version":  "2.4.1",
+    "apkDownloadUrl":  "https://github.com/www212856568-cmd/atelier-study/releases/download/v2.4.1/ATELIER-Tablet-Android.apk",
+    "notes":  "1. 修复安卓与国内网络检查更新失败（升级原生多路加速源 + 固定签名）\n2. 安卓端恢复酷狗 / QQ音乐 / 网易云一键启动入口，并新增「切内置音频」免后台听歌\n3. 全新上线可拖动、可折叠、支持免打扰的毛玻璃「系统通知框」",
+    "winDownloadUrl":  "https://github.com/www212856568-cmd/atelier-study/releases/download/v2.4.1/ATELIER-.-Win64.zip",
+    "releaseDate":  "2026-12-27",
+    "androidNotes":  "1. 彻底修复安卓端「检查更新失败」：改用 Kotlin 原生请求 + 国内直连 jsDelivr/Fastly 极速清单源，并提供官方/国内镜像双下载按钮\n2. 解决不开后台酷狗用不了的问题：恢复酷狗 / QQ音乐 / 网易云平板一键启动入口，新增「切内置音频」按钮免开后台直接听歌\n3. 全新上线可拖动、可折叠、可免打扰的毛玻璃「系统通知框」，授权后直接显示微信 / QQ / 日历 / 短信等系统通知，点按直达原 App",
+    "sha256":  "44fc58b581f19a4e0e28718097e131e6e52e8cdc30b57fcae43e1eaa3b492bbc"
+}

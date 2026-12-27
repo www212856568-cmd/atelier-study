@@ -14,9 +14,20 @@
       this.toast = toastFn || (() => {});
       this.androidBridge = window.AtelierAndroid || null;
       this.bridgeAvailable = Boolean(this.androidBridge) || (window.location.protocol.startsWith('http') && !/appassets\.androidplatform\.net/i.test(window.location.hostname));
-      this.currentVersion = '2.4.0';
+      this.currentVersion = '2.4.1';
       this.latestInfo = null;
       this.progressTimer = null;
+      this._androidUpdateCbs = {};
+
+      if (this.androidBridge) {
+        window.__onAndroidUpdateResult = (reqId, jsonStr) => {
+          const fn = this._androidUpdateCbs[reqId];
+          if (fn) {
+            delete this._androidUpdateCbs[reqId];
+            try { fn(JSON.parse(jsonStr)); } catch (_) { fn({ ok: false, message: '更新响应解析失败' }); }
+          }
+        };
+      }
 
       this._bindDOM();
       window.__openUpdateCenter = () => this.openModal(true);
@@ -30,15 +41,20 @@
 
     _initFromAndroid() {
       try {
-        const ver = (this.androidBridge.getAppVersion && this.androidBridge.getAppVersion()) || '2.4.0';
+        const ver = (this.androidBridge.getAppVersion && this.androidBridge.getAppVersion()) || '2.4.1';
         this.currentVersion = ver;
         this._setVersionLabels(ver);
         const urlInput = document.getElementById('updateFeedUrlInput');
-        if (urlInput && !urlInput.value) {
-          urlInput.value = localStorage.getItem('atelier_android_feed_v1') || 'github:www212856568-cmd/atelier-study';
-        }
+        const savedFeed = localStorage.getItem('atelier_android_feed_v1') || 'github:www212856568-cmd/atelier-study';
+        if (urlInput) urlInput.value = savedFeed;
+        const autoChk = document.getElementById('updateAutoCheckBox');
+        const savedAuto = localStorage.getItem('atelier_android_auto_v1') !== 'false';
+        if (autoChk) autoChk.checked = savedAuto;
         const impBtn = document.getElementById('importLocalZipBtn');
         if (impBtn) impBtn.hidden = true;
+        if (savedAuto && savedFeed) {
+          setTimeout(() => this.checkForUpdates(true), 4500);
+        }
       } catch (_) {}
     }
 
@@ -58,7 +74,7 @@
         const data = await res.json();
         if (!data.ok) return;
 
-        this.currentVersion = data.currentVersion || '2.4.0';
+        this.currentVersion = data.currentVersion || '2.4.1';
         this._setVersionLabels(this.currentVersion);
 
         const urlInput = document.getElementById('updateFeedUrlInput');
@@ -105,6 +121,12 @@
     async saveConfig() {
       const feedUrl = document.getElementById('updateFeedUrlInput')?.value.trim() || '';
       const autoCheck = Boolean(document.getElementById('updateAutoCheckBox')?.checked);
+      if (this.androidBridge) {
+        localStorage.setItem('atelier_android_feed_v1', feedUrl || 'github:www212856568-cmd/atelier-study');
+        localStorage.setItem('atelier_android_auto_v1', String(autoCheck));
+        this.toast('安卓端更新源配置已保存');
+        return;
+      }
       try {
         const res = await fetch('/api/update/config', {
           method: 'POST',
@@ -138,40 +160,96 @@
         if (this.androidBridge) {
           const repoFeed = feedUrl || 'github:www212856568-cmd/atelier-study';
           localStorage.setItem('atelier_android_feed_v1', repoFeed);
-          const m = repoFeed.match(/(?:github:|https?:\/\/github\.com\/)([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)/i);
-          if (!m) throw new Error('安卓端更新源请使用 github:用户名/仓库 格式');
-          const ghRes = await fetch(`https://api.github.com/repos/${m[1]}/releases/latest`, { cache: 'no-store' });
-          if (!ghRes.ok) throw new Error(`HTTP ${ghRes.status}`);
-          const gh = await ghRes.json();
-          const latestVer = String(gh.tag_name || '').replace(/^v/i, '');
-          const apkAsset = (gh.assets || []).find((a) => /\.apk$/i.test(a.name || ''));
-          const hasUpd = this._compareSemVer(latestVer, this.currentVersion) > 0;
+          localStorage.setItem('atelier_android_auto_v1', String(Boolean(document.getElementById('updateAutoCheckBox')?.checked)));
+
+          let data;
+          if (typeof this.androidBridge.checkUpdateAsync === 'function') {
+            data = await new Promise((resolve) => {
+              const reqId = 'upd_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+              this._androidUpdateCbs[reqId] = resolve;
+              setTimeout(() => {
+                if (this._androidUpdateCbs[reqId]) {
+                  delete this._androidUpdateCbs[reqId];
+                  resolve({ ok: false, message: '检查更新超时，请检查平板网络连接' });
+                }
+              }, 22000);
+              try {
+                this.androidBridge.checkUpdateAsync(reqId, repoFeed);
+              } catch (_) {
+                delete this._androidUpdateCbs[reqId];
+                resolve({ ok: false, message: '原生更新接口调用失败' });
+              }
+            });
+          } else {
+            const m = repoFeed.match(/(?:github:|https?:\/\/github\.com\/)([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)/i);
+            if (!m) throw new Error('更新源请使用 github:用户名/仓库 格式');
+            const repo = m[1];
+            try {
+              const cRes = await fetch(`https://cdn.jsdelivr.net/gh/${repo}@main/latest.json?t=${Date.now()}`);
+              if (!cRes.ok) throw new Error('CDN unavailable');
+              const cObj = await cRes.json();
+              const lv = String(cObj.version || '').replace(/^v/i, '');
+              data = {
+                ok: true,
+                latestVersion: lv,
+                hasUpdate: this._compareSemVer(lv, this.currentVersion) > 0,
+                releaseDate: cObj.releaseDate || '',
+                notes: cObj.androidNotes || cObj.notes || '',
+                downloadUrl: cObj.apkDownloadUrl || `https://github.com/${repo}/releases/download/v${lv}/ATELIER-Tablet-Android.apk`,
+                mirrorDownloadUrl: cObj.apkMirrorUrl || '',
+                isAndroidApk: true,
+                message: this._compareSemVer(lv, this.currentVersion) > 0 ? `发现安卓新版 v${lv}` : `当前 v${this.currentVersion} 已是最新版本`,
+              };
+            } catch (_) {
+              const ghRes = await fetch(`https://api.github.com/repos/${repo}/releases/latest`);
+              if (!ghRes.ok) throw new Error(`HTTP ${ghRes.status}`);
+              const gh = await ghRes.json();
+              const lv = String(gh.tag_name || '').replace(/^v/i, '');
+              const apkAsset = (gh.assets || []).find((a) => /\.apk$/i.test(a.name || ''));
+              data = {
+                ok: true,
+                latestVersion: lv,
+                hasUpdate: this._compareSemVer(lv, this.currentVersion) > 0,
+                releaseDate: String(gh.published_at || '').slice(0, 10),
+                notes: gh.body || '',
+                downloadUrl: (apkAsset && apkAsset.browser_download_url) || gh.html_url,
+                mirrorDownloadUrl: '',
+                isAndroidApk: true,
+                message: this._compareSemVer(lv, this.currentVersion) > 0 ? `发现安卓新版 v${lv}` : `当前 v${this.currentVersion} 已是最新版本`,
+              };
+            }
+          }
+
           const dot = document.getElementById('updateBadgeDot');
           const card = document.getElementById('updateAvailableCard');
-          if (hasUpd) {
-            this.latestInfo = {
-              latestVersion: latestVer,
-              releaseDate: String(gh.published_at || '').slice(0, 10),
-              notes: gh.body || '包含安卓平板适配优化与稳定性提升。',
-              downloadUrl: (apkAsset && apkAsset.browser_download_url) || gh.html_url,
-              isAndroidApk: true,
-            };
+          const mirrorBtn = document.getElementById('downloadMirrorBtn');
+
+          if (data && data.ok && data.hasUpdate) {
+            this.latestInfo = data;
             if (dot) dot.hidden = false;
-            if (statusEl) statusEl.textContent = `发现安卓新版 v${latestVer}`;
+            if (statusEl) statusEl.textContent = data.message || `发现安卓新版 v${data.latestVersion}`;
             if (card) {
               card.hidden = false;
-              document.getElementById('updateNewVerBadge').textContent = `v${latestVer}`;
-              document.getElementById('updateReleaseDate').textContent = this.latestInfo.releaseDate;
-              document.getElementById('updateReleaseNotes').textContent = this.latestInfo.notes;
+              document.getElementById('updateNewVerBadge').textContent = `v${data.latestVersion}`;
+              document.getElementById('updateReleaseDate').textContent = data.releaseDate || '';
+              document.getElementById('updateReleaseNotes').textContent = data.notes || '包含安卓平板适配优化与稳定性提升。';
               const dlBtn = document.getElementById('downloadUpdateBtn');
-              if (dlBtn) { dlBtn.hidden = false; dlBtn.textContent = '下载新版 APK 安装'; }
+              if (dlBtn) { dlBtn.hidden = false; dlBtn.textContent = '官方下载 APK'; }
+              if (mirrorBtn) mirrorBtn.hidden = !data.mirrorDownloadUrl;
               document.getElementById('applyUpdateBtn').hidden = true;
             }
-          } else {
+            if (silent) this.toast(`发现 ATELIER 安卓新版 v${data.latestVersion}，可在顶栏「更新」下载安装`);
+          } else if (data && data.ok) {
+            this.latestInfo = null;
             if (dot) dot.hidden = true;
             if (card) card.hidden = true;
-            if (statusEl) statusEl.textContent = `当前 v${this.currentVersion} 已是最新安卓版本`;
-            if (!silent) this.toast('当前已是最新安卓版本');
+            if (mirrorBtn) mirrorBtn.hidden = true;
+            if (statusEl) statusEl.textContent = data.message || `当前 v${this.currentVersion} 已是最新安卓版本`;
+            if (!silent) this.toast(data.message || '当前已是最新安卓版本');
+          } else {
+            const msg = (data && data.message) || '检查更新失败，请检查网络连接';
+            if (statusEl) statusEl.textContent = msg;
+            if (!silent) this.toast(msg);
           }
           return;
         }
@@ -372,6 +450,12 @@
       document.getElementById('checkUpdateBtn')?.addEventListener('click', () => this.checkForUpdates(false));
       document.getElementById('importLocalZipBtn')?.addEventListener('click', () => this.importLocalZip());
       document.getElementById('downloadUpdateBtn')?.addEventListener('click', () => this.startDownload());
+      document.getElementById('downloadMirrorBtn')?.addEventListener('click', () => {
+        if (this.latestInfo && this.latestInfo.mirrorDownloadUrl && this.androidBridge?.openExternalUrl) {
+          this.androidBridge.openExternalUrl(this.latestInfo.mirrorDownloadUrl);
+          this.toast('正在通过国内加速通道下载新版 APK…');
+        }
+      });
       document.getElementById('applyUpdateBtn')?.addEventListener('click', () => this.applyAndRestart());
     }
   }

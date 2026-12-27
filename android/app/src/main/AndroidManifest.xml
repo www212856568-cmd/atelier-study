@@ -4,6 +4,24 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
+    <!-- Android 11+ package visibility so ATELIER can detect & one-tap launch installed music apps -->
+    <queries>
+        <package android:name="com.kugou.android" />
+        <package android:name="com.kugou.android.hd" />
+        <package android:name="com.kugou.android.pad" />
+        <package android:name="com.kugou.android.lite" />
+        <package android:name="com.tencent.qqmusic" />
+        <package android:name="com.tencent.qqmusicpad" />
+        <package android:name="com.tencent.qqmusiclite" />
+        <package android:name="com.netease.cloudmusic" />
+        <package android:name="com.netease.cloudmusic.pad" />
+        <package android:name="com.netease.cloudmusic.lite" />
+        <package android:name="com.spotify.music" />
+        <package android:name="com.apple.android.music" />
+        <package android:name="cn.kuwo.player" />
+        <package android:name="com.luna.music" />
+    </queries>
+
     <application
         android:allowBackup="true"
         android:hardwareAccelerated="true"
@@ -28,7 +46,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Optional Android MediaSession sync for KuGou / QQ Music / NetEase / Spotify Android -->
+        <!-- Android MediaSession sync + Real-Time System Notification Box listener -->
         <service
             android:name=".AtelierMediaNotificationService"
             android:exported="true"

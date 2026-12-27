@@ -50,7 +50,6 @@ jobs:
         run: |
           if [ -n "$KEYSTORE_B64" ]; then
             echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/atelier-release.p12"
-            echo "ks_path=$RUNNER_TEMP/atelier-release.p12" >> "$GITHUB_OUTPUT"
           else
             keytool -genkeypair -v \
               -keystore "$RUNNER_TEMP/atelier-release.p12" \
@@ -59,15 +58,18 @@ jobs:
               -alias atelier \
               -storepass atelier2026 -keypass atelier2026 \
               -dname "CN=ATELIER Study, OU=Tablet, O=ATELIER, L=Shanghai, S=SH, C=CN"
-            echo "ks_path=$RUNNER_TEMP/atelier-release.p12" >> "$GITHUB_OUTPUT"
           fi
+          ALIAS=$(keytool -list -keystore "$RUNNER_TEMP/atelier-release.p12" -storepass atelier2026 | awk -F',' '/PrivateKeyEntry/{print $1; exit}')
+          echo "Detected keystore alias: $ALIAS"
+          echo "ks_path=$RUNNER_TEMP/atelier-release.p12" >> "$GITHUB_OUTPUT"
+          echo "ks_alias=$ALIAS" >> "$GITHUB_OUTPUT"
 
       - name: Build Android Tablet Release APK
         working-directory: android
         env:
           ATELIER_KEYSTORE_PATH: ${{ steps.sign.outputs.ks_path }}
           ATELIER_KEYSTORE_PASS: atelier2026
-          ATELIER_KEY_ALIAS: atelier
+          ATELIER_KEY_ALIAS: ${{ steps.sign.outputs.ks_alias }}
           ATELIER_KEY_PASS: atelier2026
         run: gradle :app:assembleRelease --no-daemon
 

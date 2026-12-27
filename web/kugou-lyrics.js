@@ -93,8 +93,17 @@
       if (tabBtn) tabBtn.innerHTML = '<span class="kg-dot" id="kgTabDot"></span>本机音乐';
       const bar = document.getElementById('androidMediaBar');
       if (bar) bar.hidden = false;
+      const kgName = document.querySelector('.pc-client-card[data-pc-client="kugou"] .pc-c-name');
+      if (kgName) kgName.textContent = '酷狗音乐';
       document.getElementById('androidGrantNotifBtn')?.addEventListener('click', () => {
         try { this.androidBridge.openNotificationAccessSettings(); } catch (_) {}
+      });
+      document.getElementById('androidUseDeckBtn')?.addEventListener('click', () => {
+        document.querySelector('.music-tab[data-music-tab="deck"]')?.click();
+        if (this.musicHub && !this.musicHub.isPlaying) {
+          this.musicHub.playCurrent();
+        }
+        this.toast('已切换到内置音频台（无需后台开酷狗，也可导入本地 MP3/FLAC）');
       });
     }
 
@@ -536,8 +545,12 @@
     async sendKuGouCommand(action, targetApp, extraParams = null, silent = false) {
       if (this.androidBridge && typeof this.androidBridge.mediaControl === 'function') {
         try {
+          const app = targetApp || this.selectedClient || 'kugou';
           const posMs = extraParams && typeof extraParams.posMs === 'number' ? Math.round(extraParams.posMs) : -1;
-          const raw = this.androidBridge.mediaControl(action, posMs);
+          const raw =
+            action === 'launch' && typeof this.androidBridge.launchMusicApp === 'function'
+              ? this.androidBridge.launchMusicApp(app)
+              : this.androidBridge.mediaControl(action, posMs, app);
           const data = JSON.parse(raw || '{}');
           if (!silent && data.message) this.toast(data.message);
           setTimeout(() => this._pollKuGouStatus(), 300);
@@ -1061,8 +1074,8 @@
         if (cState) {
           if (data.activeApp === cid && data.playing) cState.textContent = '播放同步中';
           else if (info.running) cState.textContent = '运行中';
-          else if (info.installed) cState.textContent = '已安装';
-          else cState.textContent = '未安装/绑路径';
+          else if (info.installed) cState.textContent = '已安装 · 点启动';
+          else cState.textContent = this.androidBridge ? '未安装' : '未安装/绑路径';
         }
       });
 

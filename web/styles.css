@@ -2134,21 +2134,315 @@ kbd {
 .lyrics-tip { font-size: 11px; color: var(--text-muted); }
 .lyrics-remote { display: flex; align-items: center; gap: 8px; }
 
-/* Toasts */
+/* Toasts (Upgraded Luxury Glass Notification Cards) */
 .toast-container {
-  position: fixed; bottom: 60px; right: 20px; z-index: 80;
-  display: flex; flex-direction: column; gap: 6px; pointer-events: none;
+  position: fixed;
+  bottom: calc(62px + var(--sab));
+  right: calc(18px + var(--sar));
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 7px;
+  pointer-events: none;
+  max-width: min(360px, calc(100vw - 36px));
 }
 .toast {
-  padding: 8px 14px; border-radius: var(--radius-md);
-  background: rgba(var(--glass-strong-rgb), 0.88);
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 9px 14px;
+  border-radius: var(--radius-md);
+  background: rgba(var(--glass-strong-rgb), 0.90);
   backdrop-filter: blur(18px);
-  border: 1px solid var(--accent);
-  color: var(--text-primary); font-size: 12px;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
-  animation: toastIn 0.3s var(--ease-silk) forwards;
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid var(--line-soft);
+  border-left: 3px solid var(--accent);
+  color: var(--text-primary);
+  font-size: 12px;
+  line-height: 1.48;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.36);
+  animation: toastIn 0.28s var(--ease-silk) forwards;
 }
+.toast.toast-success { border-left-color: #6ee7b7; }
+.toast.toast-warn { border-left-color: #f59e0b; }
 @keyframes toastIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+/* Floating System Notification Box (系统通知框 — Draggable & Collapsible) */
+.notif-trigger-btn { position: relative; }
+.notif-count-badge {
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: var(--accent-contrast);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sys-notif-box {
+  position: fixed;
+  top: calc(68px + var(--sat));
+  right: calc(54px + var(--sar));
+  z-index: 24;
+  width: min(306px, calc(100vw - 80px));
+  border-radius: var(--radius-lg);
+  background: rgba(var(--glass-rgb), max(var(--scenic-glass-alpha, 0.38), 0.44));
+  backdrop-filter: blur(20px) saturate(145%);
+  -webkit-backdrop-filter: blur(20px) saturate(145%);
+  border: 1px solid var(--line-soft);
+  box-shadow: var(--shadow-glass);
+  color: var(--text-primary);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  transition: width 0.24s var(--ease-silk), opacity 0.24s ease, border-color 0.2s ease;
+}
+
+.sys-notif-box.is-dragging {
+  border-color: var(--accent-bright);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+  transition: none;
+}
+
+.sys-notif-box.is-collapsed {
+  width: auto;
+  min-width: 158px;
+}
+
+.sys-notif-box.is-collapsed .sys-notif-body {
+  display: none;
+}
+
+.sys-notif-box.has-unread {
+  border-color: rgba(222, 193, 148, 0.48);
+}
+
+body.zen-mode .sys-notif-box {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.sys-notif-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  background: rgba(255, 255, 255, 0.03);
+  border-bottom: 1px solid var(--line-hairline);
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+.sys-notif-box.is-collapsed .sys-notif-head {
+  border-bottom: none;
+}
+
+.sys-notif-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.sys-notif-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-muted);
+}
+
+.sys-notif-box.has-unread .sys-notif-dot {
+  background: var(--accent-bright);
+  box-shadow: 0 0 8px var(--accent-bright);
+}
+
+.sys-notif-counter {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-subtle);
+  color: var(--accent);
+}
+
+.sys-notif-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.sn-btn {
+  padding: 2px 6px;
+  border-radius: var(--radius-pill);
+  font-size: 10px;
+  color: var(--text-muted);
+  transition: all 0.18s;
+  white-space: nowrap;
+}
+
+.sn-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.sn-btn.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.sys-notif-body {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 8px 10px 10px;
+  max-height: 256px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.sys-notif-perm {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent);
+  font-size: 10.5px;
+  color: var(--text-secondary);
+  line-height: 1.4;
+}
+
+.sys-notif-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sys-notif-empty {
+  text-align: center;
+  padding: 14px 6px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.sys-notif-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px 26px 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  border: 1px solid var(--line-hairline);
+  border-left: 2.5px solid var(--accent);
+  text-align: left;
+  transition: background 0.18s, border-color 0.18s;
+}
+
+.sys-notif-item.is-clickable {
+  cursor: pointer;
+}
+
+.sys-notif-item.is-clickable:hover {
+  background: var(--bg-hover);
+  border-color: var(--line-soft);
+}
+
+.sys-notif-item.source-system {
+  border-left-color: #6ee7b7;
+}
+
+.sn-item-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+.sn-app-tag {
+  font-weight: 500;
+  color: var(--accent);
+  max-width: 130px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sys-notif-item.source-system .sn-app-tag {
+  color: #6ee7b7;
+}
+
+html[data-theme="alabaster"] .sys-notif-item.source-system .sn-app-tag {
+  color: #187a58;
+}
+
+.sn-item-time {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+}
+
+.sn-item-title {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sn-item-text {
+  font-size: 11px;
+  color: var(--text-secondary);
+  line-height: 1.42;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+}
+
+.sn-item-dismiss {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  font-size: 11px;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.16s, color 0.16s;
+}
+
+.sn-item-dismiss:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+@media (max-width: 640px) {
+  .sys-notif-box {
+    top: calc(56px + var(--sat));
+    right: calc(14px + var(--sar));
+    width: min(286px, calc(100vw - 28px));
+  }
+}
 
 /* ==========================================================================
    NATIVE FRAMELESS WINDOW CHROME (Zero Ugly OS Titlebar!)
@@ -2436,13 +2730,19 @@ body.is-native-app .topbar {
 
 .android-media-bar {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  flex-direction: column;
   gap: 8px;
   padding: 9px 10px;
   border-radius: var(--radius-md);
   background: var(--accent-soft);
   border: 1px solid var(--accent);
+}
+
+.amb-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
 }
 
 .amb-text {
@@ -2467,9 +2767,7 @@ html[data-theme="alabaster"] .amb-text strong {
   color: var(--accent-deep);
 }
 
-/* Hide Windows-only .exe PC client cards on Android tablets */
-body.is-android-app .pc-clients-grid,
-body.is-android-app #kgLaunchBtn,
+/* On Android tablets, keep the 3 music app cards & launch button visible; only hide Windows .exe path picker & local D:\KuGou cache */
 body.is-android-app #pcBrowseExeBtn,
 body.is-android-app .kg-recent-wrap {
   display: none !important;

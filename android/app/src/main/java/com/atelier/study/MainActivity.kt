@@ -294,8 +294,58 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
-        fun mediaControl(action: String, posMs: Long): String {
-            return AtelierMediaNotificationService.sendMediaControl(this@MainActivity, action, posMs)
+        fun mediaControl(action: String, posMs: Long, appId: String): String {
+            return AtelierMediaNotificationService.sendMediaControl(this@MainActivity, action, posMs, appId)
+        }
+
+        @JavascriptInterface
+        fun launchMusicApp(appId: String): String {
+            return AtelierMediaNotificationService.launchMusicApp(this@MainActivity, appId)
+        }
+
+        @JavascriptInterface
+        fun getSystemNotifications(): String {
+            return AtelierMediaNotificationService.getSystemNotificationsJson(this@MainActivity)
+        }
+
+        @JavascriptInterface
+        fun openSystemNotification(key: String): Boolean {
+            return AtelierMediaNotificationService.openSystemNotification(key)
+        }
+
+        @JavascriptInterface
+        fun dismissSystemNotification(key: String): Boolean {
+            return AtelierMediaNotificationService.dismissSystemNotification(key)
+        }
+
+        @JavascriptInterface
+        fun clearAllSystemNotifications(): Boolean {
+            return AtelierMediaNotificationService.clearAllSystemNotifications()
+        }
+
+        @JavascriptInterface
+        fun checkUpdateAsync(reqId: String, feedUrl: String) {
+            bgExecutor.execute {
+                val json = try {
+                    UpdateApiClient.checkUpdateJson(feedUrl, BuildConfig.VERSION_NAME)
+                } catch (e: Exception) {
+                    JSONObject().apply {
+                        put("ok", false)
+                        put("currentVersion", BuildConfig.VERSION_NAME)
+                        put("message", "检查更新异常：${e.message ?: "请检查网络"}")
+                    }.toString()
+                }
+                val safeId = JSONObject.quote(reqId)
+                val safePayload = JSONObject.quote(json)
+                runOnUiThread {
+                    if (!isDestroyed && !isFinishing) {
+                        webView.evaluateJavascript(
+                            "window.__onAndroidUpdateResult && window.__onAndroidUpdateResult($safeId, $safePayload);",
+                            null
+                        )
+                    }
+                }
+            }
         }
 
         @JavascriptInterface

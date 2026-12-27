@@ -163,6 +163,13 @@
             </svg>
             <span class="btn-caption" id="zenBtnLabel">纯净</span>
           </button>
+          <button class="icon-btn notif-trigger-btn active" id="notifToggleBtn" title="显示 / 隐藏系统通知框">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.73 21a2 2 0 0 1-3.46 0" />
+            </svg>
+            <span class="btn-caption">通知</span>
+            <span class="notif-count-badge" id="notifBadgeCount" hidden>0</span>
+          </button>
           <button class="icon-btn" id="wakeLockBtn" title="保持屏幕常亮（学习不息屏）">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
@@ -182,7 +189,7 @@
               <polyline points="7 10 12 15 17 10" />
               <line x1="12" y1="15" x2="12" y2="3" />
             </svg>
-            <span class="btn-caption" id="topVersionLabel">v2.4.0</span>
+            <span class="btn-caption" id="topVersionLabel">v2.4.1</span>
           </button>
           <button class="icon-btn" id="shortcutHelpBtn" title="快捷键说明 (?)">?</button>
         </div>
@@ -519,9 +526,12 @@
         <div class="android-media-bar" id="androidMediaBar" hidden>
           <div class="amb-text">
             <strong id="androidMediaTitle">安卓本机音乐联动</strong>
-            <span id="androidMediaSub">开启通知读取权限后，可自动识别酷狗 / QQ / 网易云正在播放的歌名、进度与歌词</span>
+            <span id="androidMediaSub">开启通知读取权限后，可自动识别酷狗 / QQ / 网易云歌名与进度；也可免开后台直接听内置音频</span>
           </div>
-          <button class="accent-btn kg-sm-btn" id="androidGrantNotifBtn">授权读歌名</button>
+          <div class="amb-actions">
+            <button class="accent-btn kg-sm-btn" id="androidGrantNotifBtn">授权读歌名</button>
+            <button class="ghost-btn kg-sm-btn" id="androidUseDeckBtn" title="无需后台开酷狗，直接播放内置学习音频">切内置音频</button>
+          </div>
         </div>
 
         <!-- 3 PC Music Client Entry Cards -->
@@ -876,7 +886,7 @@
       <div class="update-ver-row">
         <div class="update-ver-meta">
           <span class="mini-label">当前版本</span>
-          <strong class="update-ver-code" id="updateCurrentVer">v2.4.0</strong>
+          <strong class="update-ver-code" id="updateCurrentVer">v2.4.1</strong>
         </div>
         <span class="update-status-text" id="updateStatusText">可配置在线更新源或直接导入本地更新包</span>
       </div>
@@ -915,6 +925,7 @@
         </div>
 
         <div class="update-avail-actions">
+          <button class="ghost-btn" id="downloadMirrorBtn" hidden>国内加速下载</button>
           <button class="accent-btn" id="downloadUpdateBtn">下载更新包</button>
           <button class="accent-btn" id="applyUpdateBtn" hidden>立即安装并重启</button>
         </div>
@@ -925,6 +936,33 @@
       </div>
     </div>
   </div>
+
+  <!-- Floating Translucent System Notification Box (Draggable, Collapsible, DND) -->
+  <section class="sys-notif-box" id="notifBox" aria-label="系统通知框">
+    <div class="sys-notif-head" id="notifDragHandle" title="按住拖动通知框到任意位置">
+      <div class="sys-notif-title">
+        <span class="sys-notif-dot" id="notifLiveDot"></span>
+        <span>系统通知</span>
+        <span class="sys-notif-counter" id="notifBoxCounter">0</span>
+      </div>
+      <div class="sys-notif-tools">
+        <button class="sn-btn" id="notifDndBtn" title="切换免打扰模式（静默收纳通知不弹窗）">免打扰</button>
+        <button class="sn-btn" id="notifCollapseBtn" title="收起 / 展开通知列表">收起</button>
+        <button class="sn-btn" id="notifClearBtn" title="清空当前通知">清空</button>
+        <button class="sn-btn" id="notifHideBtn" title="隐藏通知框（可从顶栏「通知」重新打开）">×</button>
+      </div>
+    </div>
+
+    <div class="sys-notif-body" id="notifBoxBody">
+      <div class="sys-notif-perm" id="notifPermBanner" hidden>
+        <span>开启通知使用权后，平板收到的微信 / QQ / 日历 / 系统通知都会直接显示在这个框内</span>
+        <button class="accent-btn kg-sm-btn" id="notifGrantPermBtn">去开启</button>
+      </div>
+      <div class="sys-notif-list" id="notifList">
+        <div class="sys-notif-empty">暂无新通知 · 专注学习中</div>
+      </div>
+    </div>
+  </section>
 
   <!-- Toast Notification -->
   <div class="toast-container" id="toastContainer" aria-live="polite"></div>

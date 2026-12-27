@@ -1,7 +1,10 @@
 package com.atelier.study
 
+import android.app.Notification
+import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.session.MediaController
@@ -9,14 +12,56 @@ import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.os.SystemClock
 import android.service.notification.NotificationListenerService
+import android.service.notification.StatusBarNotification
 import android.view.KeyEvent
 import androidx.core.app.NotificationManagerCompat
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.concurrent.CopyOnWriteArrayList
 
 class AtelierMediaNotificationService : NotificationListenerService() {
 
+    data class NotifItem(
+        val key: String,
+        val packageName: String,
+        val appName: String,
+        val title: String,
+        val text: String,
+        val postTime: Long,
+        val contentIntent: PendingIntent?
+    )
+
+    override fun onListenerConnected() {
+        super.onListenerConnected()
+        activeService = this
+        refreshActiveNotifications(this)
+    }
+
+    override fun onListenerDisconnected() {
+        super.onListenerDisconnected()
+        if (activeService === this) activeService = null
+    }
+
+    override fun onNotificationPosted(sbn: StatusBarNotification?) {
+        if (sbn == null) return
+        val entry = toNotifItem(this, sbn) ?: return
+        upsertNotification(entry)
+    }
+
+    override fun onNotificationRemoved(sbn: StatusBarNotification?) {
+        if (sbn == null) return
+        recentNotifications.removeAll { it.key == sbn.key }
+    }
+
     companion object {
+        @Volatile
+        private var activeService: AtelierMediaNotificationService? = null
+        private val recentNotifications = CopyOnWriteArrayList<NotifItem>()
+
+        private val KUGOU_PKGS = listOf("com.kugou.android.hd", "com.kugou.android.pad", "com.kugou.android", "com.kugou.android.lite")
+        private val QQ_PKGS = listOf("com.tencent.qqmusicpad", "com.tencent.qqmusic", "com.tencent.qqmusiclite")
+        private val NETEASE_PKGS = listOf("com.netease.cloudmusic.pad", "com.netease.cloudmusic", "com.netease.cloudmusic.lite")
+
         fun hasNotificationAccess(context: Context): Boolean {
             return try {
                 NotificationManagerCompat.getEnabledListenerPackages(context)
@@ -24,6 +69,144 @@ class AtelierMediaNotificationService : NotificationListenerService() {
             } catch (_: Exception) {
                 false
             }
+        }
+
+        private fun resolveInstalledPackage(context: Context, candidates: List<String>): String? {
+            val pm = context.packageManager
+            for (pkg in candidates) {
+                try {
+                    if (pm.getLaunchIntentForPackage(pkg) != null) return pkg
+                } catch (_: Exception) {}
+            }
+            return null
+        }
+
+        private fun getAppDisplayName(context: Context, pkg: String): String {
+            val low = pkg.lowercase()
+            when {
+                low == "com.tencent.mm" -> return "微信"
+                low == "com.tencent.mobileqq" || low == "com.tencent.tim" -> return "QQ"
+                low.contains("kugou") -> return "酷狗音乐"
+                low.contains("qqmusic") -> return "QQ音乐"
+                low.contains("cloudmusic") -> return "网易云音乐"
+                low.contains("dingtalk") || low.contains("rimet") -> return "钉钉"
+                low.contains("lark") || low.contains("feishu") -> return "飞书"
+                low.contains("calendar") -> return "日历"
+                low.contains("mms") || low.contains("messaging") -> return "短信"
+                low.contains("bili") -> return "Bilibili"
+                low.contains("zhihu") -> return "知乎"
+                low.contains("xhs") || low.contains("xingin") -> return "小红书"
+            }
+            return try {
+                val ai = context.packageManager.getApplicationInfo(pkg, 0)
+                context.packageManager.getApplicationLabel(ai).toString()
+            } catch (_: Exception) {
+                pkg.substringAfterLast('.')
+            }
+        }
+
+        private fun toNotifItem(context: Context, sbn: StatusBarNotification): NotifItem? {
+            val pkg = sbn.packageName ?: return null
+            if (pkg == context.packageName) return null
+            val n = sbn.notification ?: return null
+
+            // Filter out noisy persistent/ongoing background services, group summaries & media transport cards
+            if (sbn.isOngoing) return null
+            if ((n.flags and Notification.FLAG_GROUP_SUMMARY) != 0) return null
+            if ((n.flags and Notification.FLAG_FOREGROUND_SERVICE) != 0) return null
+            if (n.category == Notification.CATEGORY_TRANSPORT || n.category == Notification.CATEGORY_SERVICE) return null
+
+            val extras = n.extras ?: return null
+            val title = (extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: "").trim()
+            val bigText = (extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString() ?: "").trim()
+            val rawText = (extras.getCharSequence(Notification.EXTRA_TEXT)?.toString() ?: "").trim()
+            val body = if (bigText.isNotEmpty()) bigText else rawText
+            if (title.isEmpty() && body.isEmpty()) return null
+
+            return NotifItem(
+                key = sbn.key,
+                packageName = pkg,
+                appName = getAppDisplayName(context, pkg),
+                title = title.ifEmpty { getAppDisplayName(context, pkg) },
+                text = body.take(180),
+                postTime = sbn.postTime,
+                contentIntent = n.contentIntent
+            )
+        }
+
+        private fun upsertNotification(item: NotifItem) {
+            recentNotifications.removeAll { it.key == item.key }
+            recentNotifications.add(0, item)
+            while (recentNotifications.size > 24) {
+                recentNotifications.removeAt(recentNotifications.size - 1)
+            }
+        }
+
+        private fun refreshActiveNotifications(context: Context) {
+            val svc = activeService ?: return
+            try {
+                val list = svc.activeNotifications ?: return
+                val fresh = mutableListOf<NotifItem>()
+                for (sbn in list.sortedByDescending { it.postTime }) {
+                    val item = toNotifItem(context, sbn) ?: continue
+                    fresh.add(item)
+                    if (fresh.size >= 24) break
+                }
+                recentNotifications.clear()
+                recentNotifications.addAll(fresh)
+            } catch (_: Exception) {}
+        }
+
+        fun getSystemNotificationsJson(context: Context): String {
+            val hasAccess = hasNotificationAccess(context)
+            if (hasAccess && recentNotifications.isEmpty()) {
+                refreshActiveNotifications(context)
+            }
+            val arr = JSONArray()
+            for (item in recentNotifications) {
+                arr.put(JSONObject().apply {
+                    put("key", item.key)
+                    put("packageName", item.packageName)
+                    put("appName", item.appName)
+                    put("title", item.title)
+                    put("text", item.text)
+                    put("timeMs", item.postTime)
+                    put("canOpen", item.contentIntent != null)
+                })
+            }
+            return JSONObject().apply {
+                put("hasAccess", hasAccess)
+                put("connected", activeService != null)
+                put("items", arr)
+            }.toString()
+        }
+
+        fun openSystemNotification(key: String): Boolean {
+            val item = recentNotifications.firstOrNull { it.key == key } ?: return false
+            val pi = item.contentIntent ?: return false
+            return try {
+                pi.send()
+                true
+            } catch (_: Exception) {
+                false
+            }
+        }
+
+        fun dismissSystemNotification(key: String): Boolean {
+            recentNotifications.removeAll { it.key == key }
+            try {
+                activeService?.cancelNotification(key)
+            } catch (_: Exception) {}
+            return true
+        }
+
+        fun clearAllSystemNotifications(): Boolean {
+            val keys = recentNotifications.map { it.key }
+            recentNotifications.clear()
+            for (k in keys) {
+                try { activeService?.cancelNotification(k) } catch (_: Exception) {}
+            }
+            return true
         }
 
         private fun formatPackageName(pkg: String?): Pair<String, String> {
@@ -60,11 +243,68 @@ class AtelierMediaNotificationService : NotificationListenerService() {
             }
         }
 
+        fun launchMusicApp(context: Context, appId: String): String {
+            val id = appId.lowercase()
+            val (label, pkgs) = when (id) {
+                "qqmusic" -> "QQ音乐" to QQ_PKGS
+                "netease" -> "网易云音乐" to NETEASE_PKGS
+                else -> "酷狗音乐" to KUGOU_PKGS
+            }
+            val pkg = resolveInstalledPackage(context, pkgs)
+            if (pkg == null) {
+                return JSONObject().apply {
+                    put("ok", false)
+                    put("notInstalled", true)
+                    put("message", "未在平板检测到 $label，可先安装或直接点「切内置音频」无需后台听歌")
+                }.toString()
+            }
+            return try {
+                val intent = context.packageManager.getLaunchIntentForPackage(pkg)
+                    ?: throw RuntimeException("no launch intent")
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(intent)
+                JSONObject().apply {
+                    put("ok", true)
+                    put("message", "正在打开 $label，播放歌曲后切回本窗口即可自动同步歌词")
+                }.toString()
+            } catch (_: Exception) {
+                JSONObject().apply {
+                    put("ok", false)
+                    put("message", "无法直接唤起 $label，请手动从桌面打开一次")
+                }.toString()
+            }
+        }
+
         fun getLiveMediaStatusJson(context: Context): String {
             val hasNotif = hasNotificationAccess(context)
+            val kgPkg = resolveInstalledPackage(context, KUGOU_PKGS)
+            val qqPkg = resolveInstalledPackage(context, QQ_PKGS)
+            val nePkg = resolveInstalledPackage(context, NETEASE_PKGS)
+
+            val ctrl = pickActiveController(context)
+            val activePkg = (ctrl?.packageName ?: "").lowercase()
+            val clientsObj = JSONObject().apply {
+                put("kugou", JSONObject().apply {
+                    put("installed", kgPkg != null)
+                    put("running", activePkg.contains("kugou"))
+                    put("exePath", kgPkg ?: "")
+                })
+                put("qqmusic", JSONObject().apply {
+                    put("installed", qqPkg != null)
+                    put("running", activePkg.contains("qqmusic"))
+                    put("exePath", qqPkg ?: "")
+                })
+                put("netease", JSONObject().apply {
+                    put("installed", nePkg != null)
+                    put("running", activePkg.contains("netease") || activePkg.contains("cloudmusic"))
+                    put("exePath", nePkg ?: "")
+                })
+            }
+
             val root = JSONObject().apply {
-                put("installed", true)
-                put("running", false)
+                put("installed", kgPkg != null || qqPkg != null || nePkg != null)
+                put("running", ctrl != null)
+                put("clients", clientsObj)
                 put("hasNotificationAccess", hasNotif)
                 put("activeApp", "none")
                 put("source", "idle")
@@ -83,7 +323,8 @@ class AtelierMediaNotificationService : NotificationListenerService() {
                 put("recentTracks", JSONArray())
             }
 
-            val ctrl = pickActiveController(context) ?: return root.toString()
+            if (ctrl == null) return root.toString()
+
             val meta = ctrl.metadata
             val pb = ctrl.playbackState
             val title = (meta?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: "").trim()
@@ -93,7 +334,7 @@ class AtelierMediaNotificationService : NotificationListenerService() {
             val album = (meta?.getString(MediaMetadata.METADATA_KEY_ALBUM) ?: "").trim()
             val durationMs = (meta?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L).coerceAtLeast(0L)
             val isPlaying = pb?.state == PlaybackState.STATE_PLAYING
-            val canSeek = pb != null && (pb.actions and PlaybackState.ACTION_SEEK_TO) != 0L
+            val canSeek = pb != null && ((pb.actions and PlaybackState.ACTION_SEEK_TO) != 0L)
 
             var posMs = (pb?.position ?: 0L).coerceAtLeast(0L)
             val hasUpdate = pb != null && pb.lastPositionUpdateTime > 0L
@@ -124,7 +365,11 @@ class AtelierMediaNotificationService : NotificationListenerService() {
             return root.toString()
         }
 
-        fun sendMediaControl(context: Context, action: String, posMs: Long): String {
+        fun sendMediaControl(context: Context, action: String, posMs: Long, appId: String = "kugou"): String {
+            if (action == "launch") {
+                return launchMusicApp(context, appId)
+            }
+
             val ctrl = pickActiveController(context)
             val (_, appLabel) = formatPackageName(ctrl?.packageName)
 
@@ -153,11 +398,10 @@ class AtelierMediaNotificationService : NotificationListenerService() {
                 return JSONObject().apply {
                     put("ok", false)
                     put("seekUnsupported", true)
-                    put("message", "请先点击「授权读歌名」开启通知读取权限以支持拖动跳转歌曲")
+                    put("message", "后台暂无播放中的音乐，可点「启动酷狗」或切换到「音频台」无需后台直接听歌")
                 }.toString()
             }
 
-            // Use MediaController directly when authorized
             if (ctrl != null) {
                 try {
                     when (action) {
@@ -175,7 +419,7 @@ class AtelierMediaNotificationService : NotificationListenerService() {
                 } catch (_: Exception) {}
             }
 
-            // Universal fallback: standard Android AudioManager media key events (zero permissions required!)
+            // If no active music session exists and user hits Play, try media key AND offer helpful hint / fallback
             val keyCode = when (action) {
                 "playpause" -> KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
                 "next" -> KeyEvent.KEYCODE_MEDIA_NEXT
@@ -188,11 +432,17 @@ class AtelierMediaNotificationService : NotificationListenerService() {
                     val now = SystemClock.uptimeMillis()
                     am.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0))
                     am.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0))
-                    JSONObject().apply { put("ok", true) }.toString()
+                    JSONObject().apply {
+                        put("ok", true)
+                        if (ctrl == null && !am.isMusicActive) {
+                            put("noActivePlayer", true)
+                            put("message", "后台暂未检测到播放中的音乐，可点上方「启动」唤醒音乐 App，或点「免开后台 · 切内置音乐」")
+                        }
+                    }.toString()
                 } catch (_: Exception) {
                     JSONObject().apply {
                         put("ok", false)
-                        put("message", "请先在音乐 App 中播放歌曲")
+                        put("message", "请先点上方启动音乐 App，或切换到「音频台」直接播放")
                     }.toString()
                 }
             }

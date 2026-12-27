@@ -1,5 +1,5 @@
 /* ATELIER · 研习室 Offline Service Worker (Android Tablet PWA Support) */
-const CACHE_NAME = 'atelier-study-v2.4.0';
+const CACHE_NAME = 'atelier-study-v2.4.1';
 const CORE_ASSETS = [
   './',
   './index.html',

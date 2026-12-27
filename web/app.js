@@ -74,18 +74,71 @@
     return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
   }
 
-  function showToast(msg) {
+  const notifState = {
+    visible: localStorage.getItem('atelier_notif_visible_v1') !== 'false',
+    collapsed: localStorage.getItem('atelier_notif_collapsed_v1') === 'true',
+    dnd: localStorage.getItem('atelier_notif_dnd_v1') === 'true',
+    pos: (() => {
+      try { return JSON.parse(localStorage.getItem('atelier_notif_pos_v1') || 'null'); } catch (_) { return null; }
+    })(),
+    appItems: [],
+    sysItems: [],
+    hasSysAccess: false,
+  };
+
+  function pushAppNotification(title, text) {
+    const clean = String(text || '').trim();
+    if (!clean) return;
+    const now = Date.now();
+    // Deduplicate rapid identical notices within 4 seconds
+    if (notifState.appItems.length && notifState.appItems[0].text === clean && now - notifState.appItems[0].timeMs < 4000) {
+      return;
+    }
+    notifState.appItems.unshift({
+      key: 'app_' + now + '_' + Math.random().toString(36).slice(2, 6),
+      source: 'app',
+      appName: title || 'ATELIER',
+      title: title || '系统提示',
+      text: clean,
+      timeMs: now,
+      canOpen: false,
+    });
+    if (notifState.appItems.length > 16) notifState.appItems.length = 16;
+    if (typeof renderNotificationBox === 'function') renderNotificationBox();
+  }
+
+  function showToast(msg, opts = {}) {
+    const text = String(msg || '').trim();
+    if (!text) return;
+
+    // Archive meaningful system/study/update messages into the Notification Box
+    if (!opts.skipBox) {
+      pushAppNotification(opts.title || 'ATELIER 通知', text);
+    }
+
+    // In Do-Not-Disturb mode, silently collect into the Notification Box without popping a toast
+    if (notifState.dnd && !opts.force) return;
+
     const container = document.getElementById('toastContainer');
+    if (!container) return;
     const el = document.createElement('div');
-    el.className = 'toast';
-    el.textContent = msg;
+    const levelClass = /失败|错误|未找到|未开放|暂不支持|超时/.test(text)
+      ? ' toast-warn'
+      : /完成|成功|已升级|已锁定|已跳转|已授权|已保存/.test(text)
+        ? ' toast-success'
+        : '';
+    el.className = 'toast' + levelClass;
+    el.textContent = text;
     container.appendChild(el);
+    while (container.children.length > 3) {
+      container.firstElementChild.remove();
+    }
     setTimeout(() => {
       el.style.opacity = '0';
       el.style.transform = 'translateY(8px)';
       el.style.transition = 'all 0.3s ease';
       setTimeout(() => el.remove(), 320);
-    }, 2600);
+    }, 3200);
   }
 
   /* ------------------------------------------------------------------------
@@ -563,6 +616,246 @@
       }
       return 'exit';
     };
+  }
+
+  /* ------------------------------------------------------------------------
+     3d. Floating System Notification Box (Android System + ATELIER Notices)
+     ------------------------------------------------------------------------ */
+  function fmtNotifTime(ms) {
+    const d = new Date(ms || Date.now());
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  }
+
+  function applyNotificationBoxLayout() {
+    const box = document.getElementById('notifBox');
+    if (!box) return;
+    box.hidden = !notifState.visible;
+    box.classList.toggle('is-collapsed', notifState.collapsed);
+
+    const toggleBtn = document.getElementById('notifToggleBtn');
+    toggleBtn?.classList.toggle('active', notifState.visible);
+    const collapseBtn = document.getElementById('notifCollapseBtn');
+    if (collapseBtn) collapseBtn.textContent = notifState.collapsed ? '展开' : '收起';
+    const dndBtn = document.getElementById('notifDndBtn');
+    if (dndBtn) {
+      dndBtn.classList.toggle('active', notifState.dnd);
+      dndBtn.textContent = notifState.dnd ? '免打扰·开' : '免打扰';
+    }
+
+    if (notifState.pos && typeof notifState.pos.x === 'number' && typeof notifState.pos.y === 'number') {
+      const bw = box.offsetWidth || 290;
+      const bh = box.offsetHeight || 60;
+      const cx = Math.max(10, Math.min(window.innerWidth - bw - 10, notifState.pos.x));
+      const cy = Math.max(12, Math.min(window.innerHeight - Math.min(bh, 120) - 12, notifState.pos.y));
+      box.style.left = `${Math.round(cx)}px`;
+      box.style.top = `${Math.round(cy)}px`;
+      box.style.right = 'auto';
+    }
+  }
+
+  function renderNotificationBox() {
+    const box = document.getElementById('notifBox');
+    const listEl = document.getElementById('notifList');
+    const counterEl = document.getElementById('notifBoxCounter');
+    const badgeEl = document.getElementById('notifBadgeCount');
+    const permBanner = document.getElementById('notifPermBanner');
+    if (!box || !listEl) return;
+
+    const merged = [
+      ...notifState.sysItems.map((x) => ({ ...x, source: 'system' })),
+      ...notifState.appItems.map((x) => ({ ...x, source: 'app' })),
+    ].sort((a, b) => (b.timeMs || 0) - (a.timeMs || 0));
+
+    const total = merged.length;
+    box.classList.toggle('has-unread', total > 0);
+    if (counterEl) counterEl.textContent = String(total);
+    if (badgeEl) {
+      badgeEl.textContent = total > 99 ? '99+' : String(total);
+      badgeEl.hidden = total === 0;
+    }
+
+    if (permBanner) {
+      permBanner.hidden = !(isAndroidNative && !notifState.hasSysAccess);
+    }
+
+    listEl.innerHTML = '';
+    if (!merged.length) {
+      listEl.innerHTML = '<div class="sys-notif-empty">暂无新通知 · 专注学习中</div>';
+      return;
+    }
+
+    merged.slice(0, 20).forEach((item) => {
+      const card = document.createElement('div');
+      card.className = `sys-notif-item source-${item.source}` + (item.canOpen ? ' is-clickable' : '');
+      card.innerHTML = `
+        <div class="sn-item-meta">
+          <span class="sn-app-tag"></span>
+          <span class="sn-item-time">${fmtNotifTime(item.timeMs)}</span>
+        </div>
+        <div class="sn-item-title"></div>
+        <div class="sn-item-text"></div>
+        <button class="sn-item-dismiss" title="清除此通知">×</button>
+      `;
+      card.querySelector('.sn-app-tag').textContent = item.appName || '系统通知';
+      card.querySelector('.sn-item-title').textContent = item.title || item.appName || '通知';
+      card.querySelector('.sn-item-text').textContent = item.text || '';
+
+      if (item.canOpen && item.source === 'system') {
+        card.addEventListener('click', (e) => {
+          if (e.target.closest('.sn-item-dismiss')) return;
+          try { window.AtelierAndroid?.openSystemNotification(item.key); } catch (_) {}
+        });
+      }
+
+      card.querySelector('.sn-item-dismiss').addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (item.source === 'system') {
+          try { window.AtelierAndroid?.dismissSystemNotification(item.key); } catch (_) {}
+          notifState.sysItems = notifState.sysItems.filter((x) => x.key !== item.key);
+        } else {
+          notifState.appItems = notifState.appItems.filter((x) => x.key !== item.key);
+        }
+        renderNotificationBox();
+      });
+
+      listEl.appendChild(card);
+    });
+  }
+
+  function pollAndroidSystemNotifications() {
+    if (!window.AtelierAndroid || typeof window.AtelierAndroid.getSystemNotifications !== 'function') return;
+    try {
+      const data = JSON.parse(window.AtelierAndroid.getSystemNotifications());
+      notifState.hasSysAccess = Boolean(data.hasAccess);
+      const nextItems = Array.isArray(data.items) ? data.items : [];
+      const prevSig = notifState.sysItems.map((x) => `${x.key}:${x.timeMs}`).join('|');
+      const nextSig = nextItems.map((x) => `${x.key}:${x.timeMs}`).join('|');
+      if (prevSig !== nextSig || notifState._lastAccess !== notifState.hasSysAccess) {
+        const prevKeys = new Set(notifState.sysItems.map((x) => x.key));
+        const newlyArrived = nextItems.filter((x) => !prevKeys.has(x.key));
+        notifState._lastAccess = notifState.hasSysAccess;
+        notifState.sysItems = nextItems;
+        renderNotificationBox();
+        // Gently expand notification box if a brand-new real Android message arrived and DND is off
+        if (notifState._hasPolledOnce && newlyArrived.length && !notifState.dnd && notifState.visible && notifState.collapsed) {
+          notifState.collapsed = false;
+          applyNotificationBoxLayout();
+        }
+      }
+      notifState._hasPolledOnce = true;
+    } catch (_) {}
+  }
+
+  function initNotificationBox() {
+    const box = document.getElementById('notifBox');
+    const handle = document.getElementById('notifDragHandle');
+    if (!box) return;
+
+    // Default to compact collapsed pill on small split-screen windows so scenery stays open
+    if (localStorage.getItem('atelier_notif_collapsed_v1') === null && window.innerWidth < 700) {
+      notifState.collapsed = true;
+    }
+
+    applyNotificationBoxLayout();
+    renderNotificationBox();
+
+    document.getElementById('notifToggleBtn')?.addEventListener('click', () => {
+      notifState.visible = !notifState.visible;
+      localStorage.setItem('atelier_notif_visible_v1', String(notifState.visible));
+      applyNotificationBoxLayout();
+    });
+
+    document.getElementById('notifHideBtn')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      notifState.visible = false;
+      localStorage.setItem('atelier_notif_visible_v1', 'false');
+      applyNotificationBoxLayout();
+    });
+
+    document.getElementById('notifCollapseBtn')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      notifState.collapsed = !notifState.collapsed;
+      localStorage.setItem('atelier_notif_collapsed_v1', String(notifState.collapsed));
+      applyNotificationBoxLayout();
+    });
+
+    document.getElementById('notifDndBtn')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      notifState.dnd = !notifState.dnd;
+      localStorage.setItem('atelier_notif_dnd_v1', String(notifState.dnd));
+      applyNotificationBoxLayout();
+      showToast(notifState.dnd ? '已开启通知免打扰（静默收纳进通知框）' : '已关闭通知免打扰', { force: true, skipBox: true });
+    });
+
+    document.getElementById('notifClearBtn')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      notifState.appItems = [];
+      notifState.sysItems = [];
+      try { window.AtelierAndroid?.clearAllSystemNotifications?.(); } catch (_) {}
+      renderNotificationBox();
+    });
+
+    document.getElementById('notifGrantPermBtn')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      try { window.AtelierAndroid?.openNotificationAccessSettings?.(); } catch (_) {}
+    });
+
+    // Free dragging of Notification Box (Mouse, Finger & Stylus)
+    if (handle) {
+      let dragging = false, startX = 0, startY = 0, origL = 0, origT = 0;
+      const getPt = (e) => (e.touches && e.touches[0] ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : { x: e.clientX, y: e.clientY });
+
+      const onDown = (e) => {
+        if (e.target.closest('button')) return;
+        if (e.type === 'pointerdown' && e.pointerType === 'mouse' && e.button !== 0) return;
+        const pt = getPt(e);
+        const r = box.getBoundingClientRect();
+        dragging = true;
+        startX = pt.x; startY = pt.y; origL = r.left; origT = r.top;
+        if (e.pointerId !== undefined && handle.setPointerCapture) {
+          try { handle.setPointerCapture(e.pointerId); } catch (_) {}
+        }
+      };
+      const onMove = (e) => {
+        if (!dragging) return;
+        const pt = getPt(e);
+        const dx = pt.x - startX, dy = pt.y - startY;
+        if (!box.classList.contains('is-dragging') && Math.hypot(dx, dy) < 5) return;
+        if (e.cancelable) e.preventDefault();
+        box.classList.add('is-dragging');
+        notifState.pos = { x: origL + dx, y: origT + dy };
+        applyNotificationBoxLayout();
+      };
+      const onUp = () => {
+        if (!dragging) return;
+        dragging = false;
+        if (box.classList.contains('is-dragging')) {
+          box.classList.remove('is-dragging');
+          localStorage.setItem('atelier_notif_pos_v1', JSON.stringify(notifState.pos));
+        }
+      };
+
+      if (window.PointerEvent) {
+        handle.addEventListener('pointerdown', onDown);
+        window.addEventListener('pointermove', onMove, { passive: false });
+        window.addEventListener('pointerup', onUp);
+        window.addEventListener('pointercancel', onUp);
+      } else {
+        handle.addEventListener('mousedown', onDown);
+        handle.addEventListener('touchstart', onDown, { passive: true });
+        window.addEventListener('mousemove', onMove);
+        window.addEventListener('touchmove', onMove, { passive: false });
+        window.addEventListener('mouseup', onUp);
+        window.addEventListener('touchend', onUp);
+      }
+    }
+
+    window.addEventListener('resize', applyNotificationBoxLayout, { passive: true });
+
+    if (isAndroidNative) {
+      pollAndroidSystemNotifications();
+      setInterval(pollAndroidSystemNotifications, 1500);
+    }
   }
 
   /* ------------------------------------------------------------------------
@@ -1367,6 +1660,7 @@
   initNotes();
   initPerimeterDocks();
   initMobileAndTabletCompatibility();
+  initNotificationBox();
   initNativeWindowChrome();
   bindEvents();
 })();
